@@ -1,8 +1,13 @@
-# Session Log — `cat-cursor-win`
+# Session Log — `cat-cursor-win` (Husky Windows Suite)
+
+## 2026-12-30 — v0.9.0 Modular Cargo Workspace + Hub + Pure-SVG
+- **Goal:** Split Husky Windows customization into standalone, reversible, zero-runtime modules tailored for everyday users (`husky-hub`, `husky-cursor`, `husky-sounds`, `husky-theme-pack`, `husky-icons`) + unified pure-SVG icon pack (`assets/svg/`).
+- **Key Decisions:** Dropped `husky-terminal` in favor of `husky-icons` (Recycle Bin bowl + This PC + Folder); pinned fail-closed backups under `%LOCALAPPDATA%\HuskySuite\backups\`; added **Start with Windows** toggle in `husky-hub`.
+- **Verify:** `.\build.ps1 -Test` (`exit 0`, 0 warnings, 11/11 tests) · `sanitize_svg.py` (`exit 0`, 5 SVGs) · `release-v0.9.0-husky-suite.zip` (`773 KB`).
+
+## 2026-12-30 — v0.8.0 Audio + Thrown Toy Physics
+- **Goal:** Add zero-asset procedural WAV SFX (`src/audio.rs`) and interactive thrown toy physics (`src/toy.rs`) to `husky-cursor`.
+- **Verify:** `.\build.ps1 -Test` (`exit 0`, 6/6 tests) · `--self-test` (`exit 0`).
 
 ## 2026-12-30 — v0.2 Husky Edition Upgrade
-- **Goal:** Apply all user feedback: smaller default (`58%`), remove thick white sticker outline, add custom pointer swapper (`Bone`/`Yarn`/`Tennis`/`Laser`), make state FX unmistakable (`Zzz`, dizzy stars, hearts, tap ring), and focus exclusively on **Baby & Adult Siberian Husky**.
-- **Verify:** `.\build.ps1 -Test` (`exit 0`, 0 warnings, 4/4 tests) · `--self-test` (`exit 0`) · visual `read_file` of `husky_v2_sheet.png`.
-
-## 2026-12-30 — v0.1 Initial MVP (`ca86040`)
-- Built Rust + Win32 + D3D11 2.5D bone-rigged overlay referencing `brocketdesign/cat-cursor`.
+- Baby/Adult Siberian Husky rig, thin ink outline, custom toy cursors, and diegetic FX.

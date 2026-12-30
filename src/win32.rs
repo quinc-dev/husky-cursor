@@ -115,6 +115,7 @@ pub const CMD_TOGGLE: usize = 1001;
 pub const CMD_RELOAD_CONFIG: usize = 1002;
 pub const CMD_OPEN_CONFIG: usize = 1003;
 pub const CMD_QUIT: usize = 1004;
+pub const CMD_THROW_TOY: usize = 1005;
 
 #[derive(Default, Clone, Copy, Debug)]
 pub struct InputAccumulator {
@@ -184,6 +185,29 @@ pub fn mouse_buttons() -> (bool, bool, bool) {
     let r = key_down(VK_RBUTTON.0 as i32);
     let m = key_down(VK_MBUTTON.0 as i32);
     if swapped { (r, l, m) } else { (l, r, m) }
+}
+
+/// Returns logical work-area bounds `(min_x, max_x, floor_y, ceil_y)` for the monitor under `(x, y)`.
+pub fn work_area_at(x: i32, y: i32, dpi: f64) -> (f64, f64, f64, f64) {
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITORINFO};
+    unsafe {
+        let mon = MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST);
+        let mut mi = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if GetMonitorInfoW(mon, &mut mi).as_bool() {
+            let r = mi.rcWork;
+            (
+                r.left as f64 / dpi,
+                r.right as f64 / dpi,
+                -(r.bottom as f64) / dpi,
+                -(r.top as f64) / dpi,
+            )
+        } else {
+            (0.0, 1280.0, -720.0, 0.0)
+        }
+    }
 }
 
 pub fn dpi_scale_at(x: i32, y: i32) -> f64 {
@@ -418,6 +442,7 @@ unsafe fn show_tray_menu(hwnd: HWND) {
     };
     let visible = STATE.with(|s| s.borrow().visible);
     let _ = AppendMenuW(menu, MF_STRING, CMD_SETTINGS, pcwstr(&wide("Settings...")));
+    let _ = AppendMenuW(menu, MF_STRING, CMD_THROW_TOY, pcwstr(&wide("Throw Toy  (Middle Click)")));
     let toggle_label = if visible {
         "Hide Husky  (Ctrl+Alt+Shift+C)"
     } else {

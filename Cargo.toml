@@ -1,6 +1,17 @@
+[workspace]
+members = [
+    ".",
+    "crates/husky-tokens",
+    "crates/husky-sounds",
+    "crates/husky-theme-pack",
+    "crates/husky-icons",
+    "crates/husky-hub",
+]
+resolver = "2"
+
 [package]
 name = "husky-cursor"
-version = "0.7.0"
+version = "0.9.0"
 edition = "2021"
 description = "Lightweight native Windows 2.5D bone-rigged Siberian Husky Cursor overlay in Rust + Win32 + Direct3D 11"
 
@@ -16,6 +27,7 @@ windows = { version = "0.58", features = [
     "Win32_Graphics_Dxgi_Common",
     "Win32_Graphics_Gdi",
     "Win32_Media",
+    "Win32_Media_Audio",
     "Win32_Security",
     "Win32_System_LibraryLoader",
     "Win32_System_SystemInformation",

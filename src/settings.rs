@@ -25,9 +25,11 @@ pub enum SettingsEvent {
     Fps(u32),
     ToggleSleep,
     ToggleHideTyping,
+    ToggleSound,
     TestDizzy,
     TestPurr,
     TestSleep,
+    ThrowToy,
     OpenConfig,
     ToggleVisible,
     Quit,
@@ -62,6 +64,7 @@ struct SettingsState {
     cfg_fps: u32,
     cfg_sleep: bool,
     cfg_hide_typing: bool,
+    cfg_sound: bool,
     visible: bool,
 }
 
@@ -78,6 +81,7 @@ impl Default for SettingsState {
             cfg_fps: 90,
             cfg_sleep: true,
             cfg_hide_typing: true,
+            cfg_sound: true,
             visible: true,
         }
     }
@@ -147,18 +151,20 @@ fn rebuild_pills(st: &mut SettingsState) {
         p.push(Pill { rect: r, label: lbl, event: SettingsEvent::Fps(val), active: st.cfg_fps == val, kind: PillKind::Segment });
     }
 
-    // Row 5: Quiet behavior toggles (2 equal columns with status dot)
-    let tr = row_rects(324, 30, 2, 8);
+    // Row 5: Quiet behavior toggles (3 equal columns with status dot)
+    let tr = row_rects(324, 30, 3, 6);
     p.push(Pill { rect: tr[0], label: "Auto Sleep", event: SettingsEvent::ToggleSleep, active: st.cfg_sleep, kind: PillKind::Toggle });
-    p.push(Pill { rect: tr[1], label: "Hide While Typing", event: SettingsEvent::ToggleHideTyping, active: st.cfg_hide_typing, kind: PillKind::Toggle });
+    p.push(Pill { rect: tr[1], label: "Hide Typing", event: SettingsEvent::ToggleHideTyping, active: st.cfg_hide_typing, kind: PillKind::Toggle });
+    p.push(Pill { rect: tr[2], label: "Sound FX", event: SettingsEvent::ToggleSound, active: st.cfg_sound, kind: PillKind::Toggle });
 
-    // Row 6: Preview Reactions (3 equal columns)
+    // Row 6: Preview Reactions & Toy (4 equal columns)
     let rx = [
         ("Dizzy", SettingsEvent::TestDizzy),
         ("Happy", SettingsEvent::TestPurr),
         ("Sleep", SettingsEvent::TestSleep),
+        ("Throw Toy", SettingsEvent::ThrowToy),
     ];
-    for (r, (lbl, ev)) in row_rects(386, 30, 3, 6).into_iter().zip(rx) {
+    for (r, (lbl, ev)) in row_rects(386, 30, 4, 6).into_iter().zip(rx) {
         p.push(Pill { rect: r, label: lbl, event: ev, active: false, kind: PillKind::Action });
     }
 
@@ -180,6 +186,7 @@ pub fn sync_state(cfg: &AppConfig, visible: bool) {
         st.cfg_fps = cfg.active_fps;
         st.cfg_sleep = cfg.allow_sleep;
         st.cfg_hide_typing = cfg.hide_while_typing;
+        st.cfg_sound = cfg.sound_enabled;
         st.visible = visible;
         rebuild_pills(&mut st);
         if let Some(hwnd) = st.hwnd {

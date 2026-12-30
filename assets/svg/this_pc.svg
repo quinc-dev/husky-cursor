@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" data-va="VA-04">
+  <defs>
+    <linearGradient id="tp-screen" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E3046"/>
+      <stop offset="100%" stop-color="#12151B"/>
+    </linearGradient>
+    <linearGradient id="tp-frame" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#343B46"/>
+      <stop offset="100%" stop-color="#252A32"/>
+    </linearGradient>
+  </defs>
+  <rect x="53" y="90" width="22" height="16" rx="3" fill="url(#tp-frame)" stroke="#1A1F26" stroke-width="2"/>
+  <rect x="34" y="102" width="60" height="10" rx="5" fill="url(#tp-frame)" stroke="#1A1F26" stroke-width="2"/>
+  <rect x="10" y="18" width="108" height="74" rx="12" fill="url(#tp-frame)" stroke="#1A1F26" stroke-width="2.6"/>
+  <rect x="18" y="26" width="92" height="56" rx="7" fill="url(#tp-screen)"/>
+  <path d="M48 54 L44 35 L58 46 Z" fill="#4DC3FF"/>
+  <path d="M80 54 L84 35 L70 46 Z" fill="#4DC3FF"/>
+  <ellipse cx="64" cy="58" rx="19" ry="15" fill="#4DC3FF"/>
+  <circle cx="57" cy="57" r="3" fill="#F4F6F9"/>
+  <circle cx="71" cy="57" r="3" fill="#E5B437"/>
+</svg>

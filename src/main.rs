@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod audio;
 mod cursor;
 mod follower;
 mod math;
@@ -8,8 +9,10 @@ mod renderer;
 mod rig;
 mod settings;
 mod style;
+mod toy;
 mod win32;
 
+use audio::{Sfx, SoundBank};
 use cursor::CursorManager;
 use follower::{Follower, MouseSample};
 use math::P2;
@@ -18,6 +21,7 @@ use renderer::{pcwstr, wide, Renderer, Surface};
 use rig::{Rig, CANVAS_H, CANVAS_W, ORIGIN_X, ORIGIN_Y};
 use settings::SettingsEvent;
 use style::{AppConfig, CursorStyle, Style};
+use toy::{ThrownToy, ToyWindow};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
@@ -50,6 +54,10 @@ fn main() {
 
     let mut cursor_mgr = CursorManager::new();
     cursor_mgr.apply(cfg.cursor_style, enabled);
+
+    let mut sounds = SoundBank::new();
+    let mut toy_win = ToyWindow::new().ok();
+    let mut active_toy: Option<ThrownToy> = None;
 
     let overlay = match win32::OverlayWindow::new() {
         Ok(o) => o,
@@ -101,6 +109,13 @@ fn main() {
         if let Some(cmd) = win32::take_command() {
             match cmd {
                 win32::CMD_SETTINGS => settings::open_or_focus(overlay.icon, &cfg, enabled),
+                win32::CMD_THROW_TOY => {
+                    let (cx, cy) = win32::cursor_pos();
+                    let origin = P2::new(cx as f64 / dpi, -(cy as f64) / dpi);
+                    let dir = if follower.pos.x <= origin.x { 1.0 } else { -1.0 };
+                    active_toy = Some(ThrownToy::spawn(origin, cfg.cursor_style, dir));
+                    sounds.play(Sfx::Bark, cfg.sound_enabled);
+                }
                 win32::CMD_TOGGLE => {
                     enabled = !enabled;
                     overlay.set_visible(enabled && !away);
@@ -156,9 +171,29 @@ fn main() {
                     cfg.hide_while_typing = !cfg.hide_while_typing;
                     let _ = cfg.save();
                 }
-                SettingsEvent::TestDizzy => follower.trigger_state(Act::Fall),
-                SettingsEvent::TestPurr => follower.trigger_state(Act::Purr),
+                SettingsEvent::ToggleSound => {
+                    cfg.sound_enabled = !cfg.sound_enabled;
+                    let _ = cfg.save();
+                    if cfg.sound_enabled {
+                        sounds.play(Sfx::Tap, true);
+                    }
+                }
+                SettingsEvent::TestDizzy => {
+                    follower.trigger_state(Act::Fall);
+                    sounds.play(Sfx::Dizzy, cfg.sound_enabled);
+                }
+                SettingsEvent::TestPurr => {
+                    follower.trigger_state(Act::Purr);
+                    sounds.play(Sfx::Purr, cfg.sound_enabled);
+                }
                 SettingsEvent::TestSleep => follower.trigger_state(Act::Sleep),
+                SettingsEvent::ThrowToy => {
+                    let (cx, cy) = win32::cursor_pos();
+                    let origin = P2::new(cx as f64 / dpi, -(cy as f64) / dpi);
+                    let dir = if follower.pos.x <= origin.x { 1.0 } else { -1.0 };
+                    active_toy = Some(ThrownToy::spawn(origin, cfg.cursor_style, dir));
+                    sounds.play(Sfx::Bark, cfg.sound_enabled);
+                }
                 SettingsEvent::OpenConfig => {
                     let path = AppConfig::config_path();
                     if let Some(parent) = path.parent() {
@@ -225,8 +260,47 @@ fn main() {
         }
 
         let (left, right, other) = win32::mouse_buttons();
+        // Middle-click anywhere throws the active toy!
+        if inp.other_clicks > 0 && enabled && !away {
+            let origin = P2::new(cx as f64 / dpi, -(cy as f64) / dpi);
+            let dir = if follower.pos.x <= origin.x { 1.0 } else { -1.0 };
+            active_toy = Some(ThrownToy::spawn(origin, cfg.cursor_style, dir));
+            sounds.play(Sfx::Bark, cfg.sound_enabled);
+        }
+
+        let mut follow_target = P2::new(cx as f64 / dpi, -(cy as f64) / dpi);
+        if let Some(toy) = active_toy.as_mut() {
+            let (min_x, max_x, floor_y, ceil_y) = win32::work_area_at(cx, cy, dpi);
+            let alive = toy.step(dt, min_x, max_x, floor_y, ceil_y);
+            let dx = toy.pos.x - follower.pos.x;
+            let dy = toy.pos.y - follower.pos.y;
+            let dist = (dx * dx + dy * dy).sqrt();
+            let catch_r = 44.0 * (cfg.size / 100.0).max(0.45);
+            if !alive || (toy.age > 0.35 && dist < catch_r) {
+                if alive {
+                    follower.trigger_state(Act::Purr);
+                    sounds.play(Sfx::Catch, cfg.sound_enabled);
+                }
+                active_toy = None;
+                if let Some(tw) = toy_win.as_mut() {
+                    tw.hide();
+                }
+            } else {
+                follow_target = toy.pos;
+                if enabled && !away {
+                    if let Some(tw) = toy_win.as_mut() {
+                        tw.present(toy, dpi);
+                    }
+                } else if let Some(tw) = toy_win.as_mut() {
+                    tw.hide();
+                }
+            }
+        } else if let Some(tw) = toy_win.as_mut() {
+            tw.hide();
+        }
+
         let sample = MouseSample {
-            p: P2::new(cx as f64 / dpi, -(cy as f64) / dpi),
+            p: follow_target,
             left,
             right,
             other,
@@ -243,6 +317,16 @@ fn main() {
         follower.allow_sleep = cfg.allow_sleep;
         follower.sleep_after_sec = cfg.sleep_after_sec;
         follower.step(dt, sample);
+
+        if let Some(cue) = follower.last_cue {
+            match cue {
+                Act::LeftPaw | Act::RightPaw => sounds.play(Sfx::Tap, cfg.sound_enabled),
+                Act::Fall => sounds.play(Sfx::Dizzy, cfg.sound_enabled),
+                Act::Purr => sounds.play(Sfx::Purr, cfg.sound_enabled),
+                Act::Wake => sounds.play(Sfx::Bark, cfg.sound_enabled),
+                _ => {}
+            }
+        }
 
         let target_fade = if enabled && !away && !typing { 1.0 } else { 0.0 };
         fade += (target_fade - fade) * (1.0 - (-10.0 * dt).exp());
@@ -291,7 +375,7 @@ fn main() {
         }
 
         // Hybrid pacing: spin-wait tail ONLY during active high-FPS motion; pure sleep (0% CPU) at rest!
-        let resting = follower.is_resting();
+        let resting = follower.is_resting() && active_toy.is_none();
         let target_fps = if !enabled || away || typing {
             4
         } else if resting {

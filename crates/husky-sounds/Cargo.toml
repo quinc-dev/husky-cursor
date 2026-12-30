@@ -1,0 +1,13 @@
+[package]
+name = "husky-sounds"
+version = "0.9.0"
+edition = "2021"
+description = "Standalone Siberian Husky procedural Windows Sound Scheme manager (backup-first, 100% reversible)"
+
+[dependencies]
+husky-tokens = { path = "../husky-tokens" }
+serde = { version = "1", features = ["derive"] }
+windows = { version = "0.58", features = [
+    "Win32_Foundation",
+    "Win32_System_Registry",
+] }

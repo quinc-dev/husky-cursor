@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" data-va="VA-04">
+  <defs>
+    <linearGradient id="hf-body" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#343B46"/>
+      <stop offset="100%" stop-color="#252A32"/>
+    </linearGradient>
+  </defs>
+  <path d="M12 34 C12 28, 17 24, 23 24 L46 24 L56 36 L105 36 C111 36, 116 41, 116 47 L116 96 C116 102, 111 107, 105 107 L23 107 C17 107, 12 102, 12 96 Z" fill="url(#hf-body)" stroke="#1A1F26" stroke-width="2.6" stroke-linejoin="round"/>
+  <rect x="12" y="38" width="104" height="7" fill="#4DC3FF"/>
+  <path d="M49 72 L45 55 L58 65 Z" fill="#F4F6F9"/>
+  <path d="M79 72 L83 55 L70 65 Z" fill="#F4F6F9"/>
+  <ellipse cx="64" cy="76" rx="18" ry="14" fill="#F4F6F9"/>
+  <circle cx="57" cy="75" r="2.8" fill="#4DC3FF"/>
+  <circle cx="71" cy="75" r="2.8" fill="#E5B437"/>
+</svg>

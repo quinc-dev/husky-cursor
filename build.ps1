@@ -8,15 +8,24 @@ New-Item -ItemType Directory -Force -Path $env:CARGO_TARGET_DIR | Out-Null
 New-Item -ItemType Directory -Force -Path "dist" | Out-Null
 
 if ($Test) {
-    cargo test --release
+    cargo test --workspace --release
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
-cargo build --release
+cargo build --workspace --release
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-$src = Join-Path $env:CARGO_TARGET_DIR "release\husky-cursor.exe"
-$dst = Join-Path (Get-Location) "dist\husky-cursor.exe"
+$bins = @(
+    "husky-cursor.exe",
+    "husky-sounds.exe",
+    "husky-theme-pack.exe",
+    "husky-icons.exe",
+    "husky-hub.exe"
+)
 Remove-Item (Join-Path (Get-Location) "dist\cat-cursor-win.exe") -Force -ErrorAction SilentlyContinue
-Copy-Item -Path $src -Destination $dst -Force
-Get-Item $dst | Select-Object Name, Length, LastWriteTime
+foreach ($b in $bins) {
+    $src = Join-Path $env:CARGO_TARGET_DIR "release\$b"
+    $dst = Join-Path (Get-Location) "dist\$b"
+    Copy-Item -Path $src -Destination $dst -Force
+}
+Get-ChildItem -Path "dist\*.exe" | Select-Object Name, Length, LastWriteTime

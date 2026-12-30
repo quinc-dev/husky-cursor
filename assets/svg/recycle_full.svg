@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" data-va="VA-04">
+  <defs>
+    <linearGradient id="rf-bowl" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#343B46"/>
+      <stop offset="100%" stop-color="#252A32"/>
+    </linearGradient>
+    <linearGradient id="rf-bone" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F2EEE0"/>
+      <stop offset="100%" stop-color="#D8CEB6"/>
+    </linearGradient>
+  </defs>
+  <path d="M22 58 L14 102 C14 108, 22 112, 64 112 C106 112, 114 108, 114 102 L106 58 Z" fill="url(#rf-bowl)" stroke="#1A1F26" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M19 80 Q64 88 109 80 L111 88 Q64 96 17 88 Z" fill="#4DC3FF" opacity="0.9"/>
+  <ellipse cx="64" cy="58" rx="42" ry="13" fill="#F4F6F9" stroke="#1A1F26" stroke-width="2.2"/>
+  <ellipse cx="64" cy="58" rx="31" ry="8" fill="#A8743B"/>
+  <g transform="rotate(-14 64 42)">
+    <rect x="40" y="36" width="48" height="12" rx="5" fill="url(#rf-bone)" stroke="#1A1F26" stroke-width="2"/>
+    <circle cx="38" cy="36" r="7.5" fill="url(#rf-bone)" stroke="#1A1F26" stroke-width="2"/>
+    <circle cx="38" cy="48" r="7.5" fill="url(#rf-bone)" stroke="#1A1F26" stroke-width="2"/>
+    <circle cx="90" cy="36" r="7.5" fill="url(#rf-bone)" stroke="#1A1F26" stroke-width="2"/>
+    <circle cx="90" cy="48" r="7.5" fill="url(#rf-bone)" stroke="#1A1F26" stroke-width="2"/>
+  </g>
+</svg>

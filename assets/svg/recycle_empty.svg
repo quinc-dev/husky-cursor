@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" data-va="VA-04">
+  <defs>
+    <linearGradient id="re-bowl" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#343B46"/>
+      <stop offset="100%" stop-color="#252A32"/>
+    </linearGradient>
+    <linearGradient id="re-rim" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#DCE2EA"/>
+      <stop offset="50%" stop-color="#F4F6F9"/>
+      <stop offset="100%" stop-color="#DCE2EA"/>
+    </linearGradient>
+  </defs>
+  <path d="M22 58 L14 102 C14 108, 22 112, 64 112 C106 112, 114 108, 114 102 L106 58 Z" fill="url(#re-bowl)" stroke="#1A1F26" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M19 80 Q64 88 109 80 L111 88 Q64 96 17 88 Z" fill="#4DC3FF" opacity="0.9"/>
+  <ellipse cx="64" cy="58" rx="42" ry="13" fill="url(#re-rim)" stroke="#1A1F26" stroke-width="2.2"/>
+  <ellipse cx="64" cy="58" rx="31" ry="8" fill="#12151B"/>
+</svg>

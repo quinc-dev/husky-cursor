@@ -4,11 +4,54 @@ version = 4
 
 [[package]]
 name = "husky-cursor"
-version = "0.7.0"
+version = "0.9.0"
 dependencies = [
  "serde",
  "serde_json",
  "windows",
+]
+
+[[package]]
+name = "husky-hub"
+version = "0.9.0"
+dependencies = [
+ "husky-tokens",
+ "windows",
+]
+
+[[package]]
+name = "husky-icons"
+version = "0.9.0"
+dependencies = [
+ "husky-tokens",
+ "serde",
+ "windows",
+]
+
+[[package]]
+name = "husky-sounds"
+version = "0.9.0"
+dependencies = [
+ "husky-tokens",
+ "serde",
+ "windows",
+]
+
+[[package]]
+name = "husky-theme-pack"
+version = "0.9.0"
+dependencies = [
+ "husky-tokens",
+ "serde",
+ "windows",
+]
+
+[[package]]
+name = "husky-tokens"
+version = "0.9.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" data-va="VA-04">
+  <defs>
+    <radialGradient id="hk-bg" cx="50%" cy="42%" r="58%">
+      <stop offset="0%" stop-color="#343B46"/>
+      <stop offset="100%" stop-color="#12151B"/>
+    </radialGradient>
+    <linearGradient id="hk-fur" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#343B46"/>
+      <stop offset="100%" stop-color="#252A32"/>
+    </linearGradient>
+    <linearGradient id="hk-snow" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F4F6F9"/>
+      <stop offset="100%" stop-color="#DCE2EA"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#hk-bg)" stroke="#4DC3FF" stroke-opacity="0.35" stroke-width="2"/>
+  <path d="M30 56 L22 20 L52 40 Z" fill="url(#hk-fur)" stroke="#1A1F26" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M98 56 L106 20 L76 40 Z" fill="url(#hk-fur)" stroke="#1A1F26" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M34 48 L29 29 L46 41 Z" fill="#DCE2EA" opacity="0.65"/>
+  <path d="M94 48 L99 29 L82 41 Z" fill="#DCE2EA" opacity="0.65"/>
+  <path d="M24 66 C24 44, 42 32, 64 32 C86 32, 104 44, 104 66 C104 90, 86 104, 64 104 C42 104, 24 90, 24 66 Z" fill="url(#hk-fur)" stroke="#1A1F26" stroke-width="2.4"/>
+  <path d="M64 42 C58 58, 42 62, 34 74 C36 92, 48 102, 64 102 C80 102, 92 92, 94 74 C86 62, 70 58, 64 42 Z" fill="url(#hk-snow)"/>
+  <circle cx="46" cy="66" r="7.5" fill="#4DC3FF"/>
+  <circle cx="46" cy="66" r="3.4" fill="#1A1F26"/>
+  <circle cx="44" cy="64" r="1.5" fill="#F4F6F9"/>
+  <circle cx="82" cy="66" r="7.5" fill="#E5B437"/>
+  <circle cx="82" cy="66" r="3.4" fill="#1A1F26"/>
+  <circle cx="80" cy="64" r="1.5" fill="#F4F6F9"/>
+  <ellipse cx="64" cy="80" rx="8.5" ry="6" fill="#1A1F26"/>
+  <path d="M56 89 Q64 95 72 89" fill="none" stroke="#1A1F26" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
