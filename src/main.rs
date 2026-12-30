@@ -72,7 +72,10 @@ fn main() {
     let mut follower = Follower::default();
     follower.jump(P2::new(mx0 as f64 / dpi + 42.0, -(my0 as f64) / dpi + 16.0));
 
-    let mut surface = match Surface::new(240, 230) {
+    let init_scale = (cfg.size / 100.0 * dpi) as f32;
+    let init_w = (CANVAS_W * init_scale).ceil().max(16.0) as i32;
+    let init_h = (CANVAS_H * init_scale).ceil().max(16.0) as i32;
+    let mut surface = match Surface::new(init_w, init_h) {
         Ok(s) => s,
         Err(e) => {
             eprintln!("Surface init error: {e}");
@@ -82,11 +85,13 @@ fn main() {
 
     let mut last_tick = Instant::now();
     let mut slow_timer = 1.0f64;
+    let mut raise_timer = 0.0f64;
     let mut last_input = win32::last_input_tick();
     let mut away = false;
     let mut typing = false;
     let mut busy = false;
     let mut fade = 1.0f64;
+    let mut was_hidden = false;
     let mut quit = false;
 
     while !quit {
@@ -179,9 +184,10 @@ fn main() {
         let dt = last_tick.elapsed().as_secs_f64().clamp(0.001, 0.05);
         last_tick = frame_start;
         slow_timer += dt;
+        raise_timer += dt;
 
         let (cx, cy) = win32::cursor_pos();
-        if slow_timer > 0.25 {
+        if slow_timer > 0.30 {
             slow_timer = 0.0;
             let new_dpi = win32::dpi_scale_at(cx, cy);
             if (new_dpi - dpi).abs() > 0.01 {
@@ -197,7 +203,11 @@ fn main() {
             if was_away != away {
                 cursor_mgr.apply(cfg.cursor_style, enabled && !away);
             }
-            if enabled && !away {
+        }
+        // Only raise z-order every 1.0s (cuts compositor churn vs 4x/sec).
+        if raise_timer > 1.0 {
+            raise_timer = 0.0;
+            if enabled && !away && !typing {
                 overlay.raise();
             }
         }
@@ -270,15 +280,21 @@ fn main() {
 
             let win_x = ((follower.pos.x * dpi) - (ORIGIN_X * scale) as f64).round() as i32;
             let win_y = ((-follower.pos.y * dpi) - ((CANVAS_H - ORIGIN_Y) * scale) as f64).round() as i32;
+            if was_hidden {
+                overlay.set_visible(true);
+                was_hidden = false;
+            }
             overlay.present(&surface, win_x, win_y, fade);
-        } else {
+        } else if !was_hidden {
             overlay.set_visible(false);
+            was_hidden = true;
         }
 
-        // High-precision hybrid pacing (1ms timer + sub-ms spin tail) -> locked 60/90/120 FPS!
-        let target_fps = if !enabled || away {
+        // Hybrid pacing: spin-wait tail ONLY during active high-FPS motion; pure sleep (0% CPU) at rest!
+        let resting = follower.is_resting();
+        let target_fps = if !enabled || away || typing {
             4
-        } else if follower.is_resting() {
+        } else if resting {
             cfg.idle_fps
         } else {
             cfg.active_fps
@@ -287,11 +303,15 @@ fn main() {
         let spent = frame_start.elapsed();
         if spent < frame_budget {
             let rem = frame_budget - spent;
-            if rem > Duration::from_micros(2200) {
-                std::thread::sleep(rem - Duration::from_micros(1500));
-            }
-            while frame_start.elapsed() < frame_budget {
-                std::hint::spin_loop();
+            if !resting && enabled && !away && !typing && target_fps >= 60 {
+                if rem > Duration::from_micros(2200) {
+                    std::thread::sleep(rem - Duration::from_micros(1500));
+                }
+                while frame_start.elapsed() < frame_budget {
+                    std::hint::spin_loop();
+                }
+            } else {
+                std::thread::sleep(rem);
             }
         }
     }

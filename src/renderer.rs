@@ -202,23 +202,15 @@ impl Renderer {
             let dev = dev.ok_or("D3D11 device missing")?;
             let ctx = ctx.ok_or("D3D11 context missing")?;
 
-            let vs_blob = compile_shader("vs\0", "vs_4_0\0")?;
-            let ps_blob = compile_shader("fs\0", "ps_4_0\0")?;
+            let vs_bytes = compile_shader_cached("vs\0", "vs_4_0\0")?;
+            let ps_bytes = compile_shader_cached("fs\0", "ps_4_0\0")?;
 
             let mut vs = None;
-            let vs_slice = std::slice::from_raw_parts(
-                vs_blob.GetBufferPointer() as *const u8,
-                vs_blob.GetBufferSize(),
-            );
-            dev.CreateVertexShader(vs_slice, None, Some(&mut vs))
+            dev.CreateVertexShader(&vs_bytes, None, Some(&mut vs))
                 .map_err(|e| format!("CreateVertexShader failed: {e}"))?;
 
             let mut ps = None;
-            let ps_slice = std::slice::from_raw_parts(
-                ps_blob.GetBufferPointer() as *const u8,
-                ps_blob.GetBufferSize(),
-            );
-            dev.CreatePixelShader(ps_slice, None, Some(&mut ps))
+            dev.CreatePixelShader(&ps_bytes, None, Some(&mut ps))
                 .map_err(|e| format!("CreatePixelShader failed: {e}"))?;
 
             let cb_u = make_cb(&dev, std::mem::size_of::<Uniforms>())?;
@@ -374,6 +366,35 @@ impl Renderer {
         }
         Ok(())
     }
+}
+
+fn compile_shader_cached(entry: &str, target: &str) -> Result<Vec<u8>, String> {
+    // Simple deterministic FNV-1a hash of shader source + entry + target for cache key.
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in SHADER_SRC.bytes().chain(entry.bytes()).chain(target.bytes()) {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    let cache_dir = std::env::var_os("LOCALAPPDATA")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("husky-cursor")
+        .join("shaders");
+    let tag = entry.trim_end_matches('\0');
+    let cache_file = cache_dir.join(format!("{tag}_{h:016x}.dxbc"));
+    if let Ok(bytes) = std::fs::read(&cache_file) {
+        if bytes.len() >= 32 {
+            return Ok(bytes);
+        }
+    }
+    let blob = compile_shader(entry, target)?;
+    let bytes = unsafe {
+        std::slice::from_raw_parts(blob.GetBufferPointer() as *const u8, blob.GetBufferSize())
+            .to_vec()
+    };
+    let _ = std::fs::create_dir_all(&cache_dir);
+    let _ = std::fs::write(&cache_file, &bytes);
+    Ok(bytes)
 }
 
 fn compile_shader(entry: &str, target: &str) -> Result<ID3DBlob, String> {
