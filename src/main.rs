@@ -432,7 +432,22 @@ fn main() {
                     std::hint::spin_loop();
                 }
             } else {
-                std::thread::sleep(rem);
+                // Sleep in 8ms slices when resting so moving the mouse wakes instantly (no 66ms hitch!).
+                let mut left = rem;
+                while left > Duration::from_millis(8) {
+                    std::thread::sleep(Duration::from_millis(8));
+                    let (nx, ny) = win32::cursor_pos();
+                    if nx != cx || ny != cy {
+                        break;
+                    }
+                    left = frame_budget.saturating_sub(frame_start.elapsed());
+                }
+                if !left.is_zero() {
+                    let (nx, ny) = win32::cursor_pos();
+                    if nx == cx && ny == cy {
+                        std::thread::sleep(left.min(Duration::from_millis(8)));
+                    }
+                }
             }
         }
     }
