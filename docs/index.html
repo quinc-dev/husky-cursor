@@ -449,11 +449,11 @@
           No installer, no unzipping, no WebView2 — just double-click and restore everything in one click.
         </p>
         <div class="hero-actions">
-          <a class="btn btn-primary" href="https://github.com/quinc-dev/husky-cursor/releases/download/v1.0.0/HuskySuite.exe">
-            Download HuskySuite.exe (v1.0.0)
+          <a class="btn btn-primary" id="dlExe" href="https://github.com/quinc-dev/husky-cursor/releases/latest/download/HuskySuite.exe">
+            Download HuskySuite.exe (v1.0.3)
           </a>
-          <a class="btn" href="https://github.com/quinc-dev/husky-cursor/releases/download/v1.0.0/HuskySuite-v1.0.0.zip">
-            .zip mirror (1.76 MB)
+          <a class="btn" id="dlZip" href="https://github.com/quinc-dev/husky-cursor/releases/latest">
+            All releases
           </a>
         </div>
         <div class="meta-line">
@@ -751,6 +751,22 @@
     const clockLabel = document.getElementById('clockLabel');
     const now = new Date();
     clockLabel.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    // Auto-sync displayed download version from latest public GitHub Release
+    fetch('https://api.github.com/repos/quinc-dev/husky-cursor/releases/latest')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d || !d.tag_name) return;
+        const exeAsset = (d.assets || []).find((a) => a.name === 'HuskySuite.exe');
+        const dlExe = document.getElementById('dlExe');
+        if (dlExe) {
+          dlExe.textContent = `Download HuskySuite.exe (${d.tag_name})`;
+          if (exeAsset && exeAsset.browser_download_url) {
+            dlExe.href = exeAsset.browser_download_url;
+          }
+        }
+      })
+      .catch(() => {});
   </script>
 </body>
 </html>
