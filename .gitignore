@@ -2,6 +2,7 @@
 /dist
 *.bmp
 *.png
+!docs/assets/**/*.png
 *.log
 *.zip
 .env*
