@@ -24,8 +24,8 @@ use style::{AppConfig, CursorStyle, Style};
 use toy::{ThrownToy, ToyWindow};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
-use windows::Win32::System::Threading::CreateMutexW;
+use windows::Win32::Foundation::{GetLastError, CloseHandle, ERROR_ALREADY_EXISTS, WAIT_OBJECT_0};
+use windows::Win32::System::Threading::{CreateEventW, CreateMutexW, WaitForSingleObject};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -42,6 +42,10 @@ fn main() {
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
         return;
     }
+
+    // Named quit event so husky-hub can ask for a clean shutdown (runs Drop: tray + cursor restore).
+    let quit_name = wide("Local\\HuskyCursorWinQuit");
+    let quit_event = unsafe { CreateEventW(None, true, false, pcwstr(&quit_name)) }.ok();
 
     // Unlock 1ms Windows sleep resolution -> rock-solid 60 / 90 / 120 FPS!
     let _timer_guard = win32::TimerGuard::new();
@@ -212,6 +216,11 @@ fn main() {
             settings::sync_state(&cfg, enabled);
         }
 
+        if let Some(ev) = quit_event {
+            if unsafe { WaitForSingleObject(ev, 0) } == WAIT_OBJECT_0 {
+                quit = true;
+            }
+        }
         if quit {
             break;
         }
@@ -401,6 +410,11 @@ fn main() {
     }
 
     settings::close_window();
+    if let Some(ev) = quit_event {
+        unsafe {
+            let _ = CloseHandle(ev);
+        }
+    }
     drop(cursor_mgr);
 }
 

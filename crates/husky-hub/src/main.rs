@@ -9,7 +9,7 @@ use std::process::Command;
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 use windows::core::PCWSTR;
-use windows::Win32::Foundation::{COLORREF, ERROR_SUCCESS, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, COLORREF, ERROR_SUCCESS, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE};
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, BitBlt, CreateCompatibleDC, CreateDIBSection, CreateFontW, DeleteDC, DeleteObject,
@@ -22,6 +22,7 @@ use windows::Win32::System::Registry::{
     RegCloseKey, RegCreateKeyW, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
     HKEY, HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, REG_SZ,
 };
+use windows::Win32::System::Threading::{OpenEventW, SetEvent, EVENT_MODIFY_STATE};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
     AdjustWindowRectEx, CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW,
@@ -42,6 +43,7 @@ const PAD: i32 = 24;
 enum Action {
     CursorStart,
     CursorStop,
+    SoundsPreview,
     SoundsApply,
     SoundsRestore,
     IconsApply,
@@ -86,6 +88,9 @@ impl HubState {
             hover: None,
             buttons: Vec::new(),
         };
+        if repair_startup_path_if_moved() {
+            s.status_line = "Updated Start with Windows path to this folder.".into();
+        }
         s.refresh();
         s
     }
@@ -98,18 +103,18 @@ impl HubState {
     }
 
     fn rebuild_buttons(&mut self) {
-        let mut b = Vec::with_capacity(9);
+        let mut b = Vec::with_capacity(10);
         let right = CW - PAD;
-        let row_y = [96, 168, 240];
-        let pairs: [(Action, Action, &'static str, &'static str); 3] = [
-            (Action::CursorStart, Action::CursorStop, "Launch", "Stop"),
-            (Action::SoundsApply, Action::SoundsRestore, "Apply", "Restore"),
-            (Action::IconsApply, Action::IconsRestore, "Apply", "Restore"),
-        ];
-        for (&y, &(a1, a2, l1, l2)) in row_y.iter().zip(pairs.iter()) {
-            b.push(Button { rect: [right - 156, y, 74, 30], label: l1, action: a1, kind: BtnKind::Primary, active: false });
-            b.push(Button { rect: [right - 76, y, 76, 30], label: l2, action: a2, kind: BtnKind::Ghost, active: false });
-        }
+        // Row 0: Husky Cursor (Launch / Stop)
+        b.push(Button { rect: [right - 156, 96, 74, 30], label: "Launch", action: Action::CursorStart, kind: BtnKind::Primary, active: false });
+        b.push(Button { rect: [right - 76, 96, 76, 30], label: "Stop", action: Action::CursorStop, kind: BtnKind::Ghost, active: false });
+        // Row 1: Sound Scheme (Test / Apply / Restore)
+        b.push(Button { rect: [right - 216, 168, 54, 30], label: "Test", action: Action::SoundsPreview, kind: BtnKind::Ghost, active: false });
+        b.push(Button { rect: [right - 156, 168, 74, 30], label: "Apply", action: Action::SoundsApply, kind: BtnKind::Primary, active: false });
+        b.push(Button { rect: [right - 76, 168, 76, 30], label: "Restore", action: Action::SoundsRestore, kind: BtnKind::Ghost, active: false });
+        // Row 2: Desktop Icons (Apply / Restore)
+        b.push(Button { rect: [right - 156, 240, 74, 30], label: "Apply", action: Action::IconsApply, kind: BtnKind::Primary, active: false });
+        b.push(Button { rect: [right - 76, 240, 76, 30], label: "Restore", action: Action::IconsRestore, kind: BtnKind::Ghost, active: false });
         let fy = 324;
         let gap = 8;
         let inner = CW - PAD * 2;
@@ -178,7 +183,7 @@ fn query_module_applied(exe: &str) -> bool {
     run_module(exe, &["status"]).map(|s| s == "APPLIED").unwrap_or(false)
 }
 
-fn is_startup_enabled() -> bool {
+fn read_startup_value() -> Option<String> {
     unsafe {
         let wk = wide(RUN_KEY);
         let wn = wide(RUN_VALUE);
@@ -186,20 +191,43 @@ fn is_startup_enabled() -> bool {
         if RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(wk.as_ptr()), 0, KEY_READ, &mut hkey)
             != ERROR_SUCCESS
         {
-            return false;
+            return None;
         }
-        let mut bytes = 0u32;
-        let exists = RegQueryValueExW(
+        let mut buf = [0u16; 512];
+        let mut bytes = (buf.len() * 2) as u32;
+        let res = RegQueryValueExW(
             hkey,
             PCWSTR(wn.as_ptr()),
             None,
             None,
-            None,
+            Some(buf.as_mut_ptr() as *mut u8),
             Some(&mut bytes),
-        ) == ERROR_SUCCESS;
+        );
         let _ = RegCloseKey(hkey);
-        exists
+        if res != ERROR_SUCCESS || bytes < 2 {
+            return None;
+        }
+        let slice = &buf[..(bytes as usize / 2).min(buf.len())];
+        let end = slice.iter().position(|&c| c == 0).unwrap_or(slice.len());
+        Some(String::from_utf16_lossy(&slice[..end]))
     }
+}
+
+fn is_startup_enabled() -> bool {
+    read_startup_value().is_some()
+}
+
+/// If Start with Windows points to a moved/deleted husky-cursor.exe, repoint it to our sibling exe.
+fn repair_startup_path_if_moved() -> bool {
+    let Some(raw) = read_startup_value() else {
+        return false;
+    };
+    let current = PathBuf::from(raw.trim().trim_matches('"'));
+    let expected = sibling_exe("husky-cursor.exe");
+    if !current.exists() && expected.exists() {
+        return set_startup(true).is_ok();
+    }
+    false
 }
 
 fn set_startup(enable: bool) -> Result<(), String> {
@@ -250,25 +278,34 @@ fn exec_action(st: &mut HubState, action: Action) {
             Command::new(&p).spawn().map(|_| "Launched husky-cursor.exe".into()).map_err(|e| format!("{e}"))
         }
         Action::CursorStop => {
-            // Try graceful close first (lets Drop restore cursor & tray icon cleanly);
-            // ALWAYS call SPI_SETCURSORS afterwards so the OS arrow is guaranteed restored!
+            // Signal Named Event first so husky-cursor exits cleanly (runs Drop: removes tray + restores pointer).
+            let mut signaled = false;
+            unsafe {
+                let name = wide("Local\\HuskyCursorWinQuit");
+                if let Ok(ev) = OpenEventW(EVENT_MODIFY_STATE, false, PCWSTR(name.as_ptr())) {
+                    let _ = SetEvent(ev);
+                    let _ = CloseHandle(ev);
+                    signaled = true;
+                }
+            }
+            if signaled {
+                std::thread::sleep(std::time::Duration::from_millis(220));
+            }
+            // Fallback force-kill only if process didn't exit cleanly.
             let _ = Command::new("taskkill")
-                .args(["/IM", "husky-cursor.exe"])
-                .creation_flags(CREATE_NO_WINDOW)
-                .output();
-            std::thread::sleep(std::time::Duration::from_millis(120));
-            let res = Command::new("taskkill")
                 .args(["/IM", "husky-cursor.exe", "/F"])
                 .creation_flags(CREATE_NO_WINDOW)
                 .output();
             unsafe {
                 let _ = SystemParametersInfoW(SPI_SETCURSORS, 0, None, SPIF_SENDCHANGE);
             }
-            match res {
-                Ok(out) if out.status.success() => Ok("Stopped Husky Cursor & restored pointer.".into()),
-                _ => Ok("Restored default Windows pointer.".into()),
-            }
+            Ok(if signaled {
+                "Stopped Husky Cursor cleanly & restored pointer.".into()
+            } else {
+                "Restored default Windows pointer.".into()
+            })
         }
+        Action::SoundsPreview => run_module("husky-sounds.exe", &["preview"]),
         Action::SoundsApply => run_module("husky-sounds.exe", &["apply"]),
         Action::SoundsRestore => run_module("husky-sounds.exe", &["restore"]),
         Action::IconsApply => run_module("husky-icons.exe", &["apply"]),

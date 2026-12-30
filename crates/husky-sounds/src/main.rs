@@ -5,6 +5,7 @@ use std::f32::consts::TAU;
 use std::path::{Path, PathBuf};
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::ERROR_SUCCESS;
+use windows::Win32::Media::Audio::{PlaySoundW, SND_MEMORY, SND_NODEFAULT, SND_SYNC};
 use windows::Win32::System::Registry::{
     RegCloseKey, RegCreateKeyW, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
     HKEY, HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, REG_SZ,
@@ -199,12 +200,26 @@ fn print_status() -> Result<(), String> {
     Ok(())
 }
 
+fn preview_sound() -> Result<(), String> {
+    let wav = synthesize_event_wav("husky_notify.wav");
+    unsafe {
+        let _ = PlaySoundW(
+            PCWSTR(wav.as_ptr() as *const u16),
+            None,
+            SND_MEMORY | SND_SYNC | SND_NODEFAULT,
+        );
+    }
+    println!("PREVIEWED husky_notify.wav");
+    Ok(())
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let cmd = args.get(1).map(|s| s.as_str()).unwrap_or("status");
     let res = match cmd {
         "apply" => apply_scheme(),
         "restore" => restore_scheme(),
+        "preview" => preview_sound(),
         "status" => print_status(),
         "export" => {
             let out = args
@@ -214,7 +229,7 @@ fn main() {
                 .unwrap_or_else(|| PathBuf::from("husky-sounds-export"));
             export_all(&out).map(|v| println!("EXPORTED {} WAV files -> {}", v.len(), out.display()))
         }
-        _ => Err(format!("Usage: husky-sounds <apply|restore|status|export --out DIR> (got '{cmd}')")),
+        _ => Err(format!("Usage: husky-sounds <apply|restore|preview|status|export --out DIR> (got '{cmd}')")),
     };
     if let Err(e) = res {
         eprintln!("ERROR: {e}");
