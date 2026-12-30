@@ -153,8 +153,10 @@ struct Target {
     w: i32,
     h: i32,
     tex: ID3D11Texture2D,
-    staging: ID3D11Texture2D,
+    staging: [ID3D11Texture2D; 2],
     rtv: ID3D11RenderTargetView,
+    idx: usize,
+    primed: bool,
     last_used: u64,
 }
 
@@ -273,11 +275,15 @@ impl Renderer {
             sdesc.Usage = D3D11_USAGE_STAGING;
             sdesc.BindFlags = 0;
             sdesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
-            let mut staging = None;
+            let mut st0 = None;
             self.dev
-                .CreateTexture2D(&sdesc, None, Some(&mut staging))
-                .map_err(|e| format!("CreateTexture2D staging failed: {e}"))?;
-            let staging = staging.ok_or("staging missing")?;
+                .CreateTexture2D(&sdesc, None, Some(&mut st0))
+                .map_err(|e| format!("CreateTexture2D staging0 failed: {e}"))?;
+            let mut st1 = None;
+            self.dev
+                .CreateTexture2D(&sdesc, None, Some(&mut st1))
+                .map_err(|e| format!("CreateTexture2D staging1 failed: {e}"))?;
+            let staging = [st0.ok_or("staging0 missing")?, st1.ok_or("staging1 missing")?];
 
             let mut rtv = None;
             self.dev
@@ -291,6 +297,8 @@ impl Renderer {
                 tex,
                 staging,
                 rtv,
+                idx: 0,
+                primed: false,
                 last_used: self.clock,
             });
             Ok(self.targets.len() - 1)
@@ -346,10 +354,14 @@ impl Renderer {
             let cbs = [Some(self.cb_u.clone()), Some(self.cb_p.clone())];
             ctx.PSSetConstantBuffers(0, Some(&cbs));
             ctx.Draw(3, 0);
-            ctx.CopyResource(&t.staging, &t.tex);
+            // Double-buffered async staging ping-pong: eliminates GPU->CPU pipeline stalls!
+            let t = &mut self.targets[tidx];
+            let write_i = t.idx;
+            let read_i = if t.primed { 1 - write_i } else { write_i };
+            ctx.CopyResource(&t.staging[write_i], &t.tex);
 
             let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
-            ctx.Map(&t.staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))
+            ctx.Map(&t.staging[read_i], 0, D3D11_MAP_READ, 0, Some(&mut mapped))
                 .map_err(|e| format!("Map staging failed: {e}"))?;
 
             let row_bytes = (surface.w * 4) as usize;
@@ -362,7 +374,9 @@ impl Renderer {
                     row_bytes,
                 );
             }
-            ctx.Unmap(&t.staging, 0);
+            ctx.Unmap(&t.staging[read_i], 0);
+            t.primed = true;
+            t.idx = 1 - write_i;
         }
         Ok(())
     }
