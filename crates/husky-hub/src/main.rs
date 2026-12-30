@@ -3,8 +3,11 @@
 use husky_tokens::{palette, suite_root};
 use std::cell::RefCell;
 use std::ffi::c_void;
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{COLORREF, ERROR_SUCCESS, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE};
@@ -22,9 +25,9 @@ use windows::Win32::System::Registry::{
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
     AdjustWindowRectEx, CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW,
-    PostQuitMessage, RegisterClassW, ShowWindow, TranslateMessage, CW_USEDEFAULT, MSG,
-    SW_SHOW, SW_SHOWNORMAL, WM_DESTROY, WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_PAINT, WNDCLASSW,
-    WS_CAPTION, WS_MINIMIZEBOX, WS_SYSMENU,
+    PostQuitMessage, RegisterClassW, ShowWindow, SystemParametersInfoW, TranslateMessage,
+    CW_USEDEFAULT, MSG, SPIF_SENDCHANGE, SPI_SETCURSORS, SW_SHOW, SW_SHOWNORMAL, WM_DESTROY,
+    WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_PAINT, WNDCLASSW, WS_CAPTION, WS_MINIMIZEBOX, WS_SYSMENU,
 };
 
 const HUSKY_ICON_BGRA: &[u8] = include_bytes!("../../../assets/husky_32.bgra");
@@ -159,6 +162,7 @@ fn run_module(exe: &str, args: &[&str]) -> Result<String, String> {
     }
     let out = Command::new(&path)
         .args(args)
+        .creation_flags(CREATE_NO_WINDOW)
         .output()
         .map_err(|e| format!("Failed to run {exe}: {e}"))?;
     let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
@@ -245,14 +249,26 @@ fn exec_action(st: &mut HubState, action: Action) {
             let p = sibling_exe("husky-cursor.exe");
             Command::new(&p).spawn().map(|_| "Launched husky-cursor.exe".into()).map_err(|e| format!("{e}"))
         }
-        Action::CursorStop => match Command::new("taskkill")
-            .args(["/IM", "husky-cursor.exe", "/F"])
-            .output()
-        {
-            Ok(out) if out.status.success() => Ok("Stopped husky-cursor.exe".into()),
-            Ok(_) => Err("husky-cursor.exe is not running.".into()),
-            Err(e) => Err(format!("{e}")),
-        },
+        Action::CursorStop => {
+            // Try graceful close first (lets Drop restore cursor & tray icon cleanly);
+            // ALWAYS call SPI_SETCURSORS afterwards so the OS arrow is guaranteed restored!
+            let _ = Command::new("taskkill")
+                .args(["/IM", "husky-cursor.exe"])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output();
+            std::thread::sleep(std::time::Duration::from_millis(120));
+            let res = Command::new("taskkill")
+                .args(["/IM", "husky-cursor.exe", "/F"])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output();
+            unsafe {
+                let _ = SystemParametersInfoW(SPI_SETCURSORS, 0, None, SPIF_SENDCHANGE);
+            }
+            match res {
+                Ok(out) if out.status.success() => Ok("Stopped Husky Cursor & restored pointer.".into()),
+                _ => Ok("Restored default Windows pointer.".into()),
+            }
+        }
         Action::SoundsApply => run_module("husky-sounds.exe", &["apply"]),
         Action::SoundsRestore => run_module("husky-sounds.exe", &["restore"]),
         Action::IconsApply => run_module("husky-icons.exe", &["apply"]),
