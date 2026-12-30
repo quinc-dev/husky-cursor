@@ -1,0 +1,7 @@
+/target
+/dist
+*.bmp
+*.png
+*.log
+*.zip
+.env*

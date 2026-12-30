@@ -1,0 +1,323 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod follower;
+mod math;
+mod pose;
+mod renderer;
+mod rig;
+mod style;
+mod win32;
+
+use follower::{Follower, MouseSample};
+use math::P2;
+use pose::Act;
+use renderer::{wide, pcwstr, Renderer, Surface};
+use rig::{Rig, CANVAS_H, CANVAS_W, ORIGIN_X, ORIGIN_Y};
+use style::{AppConfig, Style};
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+use windows::Win32::System::Threading::CreateMutexW;
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|a| a == "--self-test") {
+        if let Err(e) = run_self_test() {
+            eprintln!("SELF-TEST FAILED: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+
+    // Prevent duplicate tray icons.
+    let mutex_name = wide("Local\\CatCursorWinSingleInstance");
+    let _mutex = unsafe { CreateMutexW(None, false, pcwstr(&mutex_name)) };
+    if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+        return;
+    }
+
+    let mut cfg = AppConfig::load_or_create();
+    let mut style = cfg.active_style();
+    let mut enabled = true;
+    win32::set_tray_state(&cfg.preset, enabled);
+
+    let overlay = match win32::OverlayWindow::new() {
+        Ok(o) => o,
+        Err(e) => {
+            eprintln!("Overlay init error: {e}");
+            return;
+        }
+    };
+
+    let mut renderer = match Renderer::new() {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("D3D11 init error: {e}");
+            return;
+        }
+    };
+
+    let (mx0, my0) = win32::cursor_pos();
+    let mut dpi = win32::dpi_scale_at(mx0, my0);
+    let mut follower = Follower::default();
+    follower.jump(P2::new(mx0 as f64 / dpi + 50.0, -(my0 as f64) / dpi + 20.0));
+
+    let mut surface = match Surface::new(240, 220) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("Surface init error: {e}");
+            return;
+        }
+    };
+
+    let mut last_tick = Instant::now();
+    let mut slow_timer = 1.0f64;
+    let mut last_input = win32::last_input_tick();
+    let mut away = false;
+    let mut typing = false;
+    let mut busy = false;
+    let mut fade = 1.0f64;
+
+    loop {
+        let frame_start = Instant::now();
+        win32::pump_messages();
+
+        if let Some(cmd) = win32::take_command() {
+            match cmd {
+                win32::CMD_TOGGLE => {
+                    enabled = !enabled;
+                    overlay.set_visible(enabled && !away);
+                    win32::set_tray_state(&cfg.preset, enabled);
+                }
+                win32::CMD_RELOAD_CONFIG => {
+                    cfg = AppConfig::load_or_create();
+                    style = cfg.active_style();
+                    win32::set_tray_state(&cfg.preset, enabled);
+                }
+                win32::CMD_OPEN_CONFIG => {
+                    let path = AppConfig::config_path();
+                    if let Some(parent) = path.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                        win32::open_path_in_shell(parent);
+                    }
+                }
+                win32::CMD_QUIT => break,
+                id if id >= win32::CMD_PRESET_BASE => {
+                    let idx = id - win32::CMD_PRESET_BASE;
+                    let builtins = Style::builtins();
+                    if let Some(chosen) = builtins.get(idx) {
+                        cfg.preset = chosen.id.clone();
+                        cfg.custom_style = None;
+                        style = chosen.clone();
+                        let _ = cfg.save();
+                        win32::set_tray_state(&cfg.preset, enabled);
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        let dt = last_tick.elapsed().as_secs_f64().clamp(0.001, 0.05);
+        last_tick = frame_start;
+        slow_timer += dt;
+
+        let (cx, cy) = win32::cursor_pos();
+        if slow_timer > 0.25 {
+            slow_timer = 0.0;
+            let new_dpi = win32::dpi_scale_at(cx, cy);
+            if (new_dpi - dpi).abs() > 0.01 {
+                follower.jump(P2::new(
+                    follower.pos.x * dpi / new_dpi,
+                    follower.pos.y * dpi / new_dpi,
+                ));
+                dpi = new_dpi;
+            }
+            busy = win32::is_cursor_busy();
+            away = win32::is_fullscreen_game();
+            if enabled && !away {
+                overlay.raise();
+            }
+        }
+
+        let inp = win32::drain_input();
+        let cur_input = win32::last_input_tick();
+        let typed = cur_input != last_input && inp.events == 0;
+        last_input = cur_input;
+
+        if typed && cfg.hide_while_typing && follower.idle > 0.3 {
+            typing = true;
+        }
+        if inp.events > 0 || follower.idle < 0.05 {
+            typing = false;
+        }
+
+        let (left, right, other) = win32::mouse_buttons();
+        let sample = MouseSample {
+            p: P2::new(cx as f64 / dpi, -(cy as f64) / dpi),
+            left,
+            right,
+            other,
+            left_clicks: inp.left_clicks,
+            right_clicks: inp.right_clicks,
+            other_clicks: inp.other_clicks,
+            scroll: inp.scroll,
+            busy,
+            small: false,
+        };
+
+        let k = cfg.size / 100.0;
+        follower.size = k;
+        follower.allow_sleep = cfg.allow_sleep;
+        follower.sleep_after_sec = cfg.sleep_after_sec;
+        follower.step(dt, sample);
+
+        let target_fade = if enabled && !away && !typing { 1.0 } else { 0.0 };
+        fade += (target_fade - fade) * (1.0 - (-10.0 * dt).exp());
+
+        if fade > 0.02 {
+            let scale = (k * follower.shrink * dpi) as f32;
+            let px_w = (CANVAS_W * scale).ceil().max(16.0) as i32;
+            let px_h = (CANVAS_H * scale).ceil().max(16.0) as i32;
+            if surface.w != px_w || surface.h != px_h {
+                if let Ok(s) = Surface::new(px_w, px_h) {
+                    surface = s;
+                }
+            }
+            surface.clear();
+
+            let heading = follower.anim.heading + follower.anim.spin();
+            let spinner = if follower.anim.act == Act::Loading {
+                (follower.anim.time * 1.4).fract()
+            } else {
+                -1.0
+            };
+            let rig = Rig::build(
+                &follower.anim.pose,
+                &style,
+                heading,
+                follower.anim.eyes(),
+                spinner,
+                follower.anim.time,
+                1.0,
+            );
+            let _ = renderer.draw(&rig, &mut surface, scale);
+
+            let win_x = ((follower.pos.x * dpi) - (ORIGIN_X * scale) as f64).round() as i32;
+            let win_y = ((-follower.pos.y * dpi) - ((CANVAS_H - ORIGIN_Y) * scale) as f64).round() as i32;
+            overlay.present(&surface, win_x, win_y, fade);
+        } else {
+            overlay.set_visible(false);
+        }
+
+        // Adaptive frame pacing: drop to idle_fps when resting/sleeping -> near-0% CPU.
+        let target_fps = if !enabled || away {
+            4
+        } else if follower.is_resting() {
+            cfg.idle_fps
+        } else {
+            cfg.active_fps
+        };
+        let frame_budget = Duration::from_secs_f64(1.0 / target_fps as f64);
+        let spent = frame_start.elapsed();
+        if spent < frame_budget {
+            std::thread::sleep(frame_budget - spent);
+        }
+    }
+}
+
+fn run_self_test() -> Result<(), String> {
+    let mut renderer = Renderer::new()?;
+    let mode = if renderer.software { "WARP" } else { "HARDWARE" };
+    let out_dir = PathBuf::from(".");
+    let mut surface = Surface::new(240, 220)?;
+
+    let cases: [(&str, &str, Act, f32); 4] = [
+        ("marmalade", "idle", Act::Idle, 0.5),
+        ("tuxedo", "walk", Act::Walk, 0.35),
+        ("calico", "sleep", Act::Sleep, 1.2),
+        ("fox", "dizzy", Act::Fall, 1.2),
+    ];
+
+    for (preset, label, act, seek) in cases {
+        let style = Style::by_id(preset);
+        let mut f = Follower::default();
+        f.anim.play(act, true);
+        let steps = (seek / 0.016).ceil() as usize;
+        for _ in 0..steps {
+            f.anim.step(0.016);
+        }
+        surface.clear();
+        let rig = Rig::build(
+            &f.anim.pose,
+            &style,
+            -2.1 + f.anim.spin(),
+            f.anim.eyes(),
+            -1.0,
+            f.anim.time,
+            1.0,
+        );
+        renderer.draw(&rig, &mut surface, 1.0)?;
+        let cov = surface.opaque_coverage();
+        let path = out_dir.join(format!("selftest_{preset}_{label}.bmp"));
+        surface
+            .save_preview_bmp(&path)
+            .map_err(|e| format!("save bmp failed: {e}"))?;
+        if cov < 0.02 || cov > 0.85 {
+            return Err(format!(
+                "Unexpected alpha coverage for {preset}/{label}: {:.3}",
+                cov
+            ));
+        }
+        println!("PASS {mode} {preset}/{label} prims={} coverage={:.3} -> {}", rig.prims.len(), cov, path.display());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn follower_transitions_walk_click_and_sleep() {
+        let mut f = Follower::default();
+        f.sleep_after_sec = 10.0;
+        f.jump(P2::new(0.0, 0.0));
+
+        // Move far right -> Walk/Run
+        for _ in 0..10 {
+            f.step(0.016, MouseSample { p: P2::new(500.0, 0.0), ..Default::default() });
+        }
+        assert!(matches!(f.anim.act, Act::Walk | Act::Run), "expected Walk/Run, got {:?}", f.anim.act);
+
+        // Left click -> LeftPaw
+        f.step(0.016, MouseSample { p: P2::new(500.0, 0.0), left: true, left_clicks: 1, ..Default::default() });
+        assert_eq!(f.anim.act, Act::LeftPaw);
+
+        // Release and idle past sleep timeout -> Sleep
+        for _ in 0..900 {
+            f.step(0.016, MouseSample { p: P2::new(500.0, 0.0), ..Default::default() });
+        }
+        assert_eq!(f.anim.act, Act::Sleep);
+    }
+
+    #[test]
+    fn rig_stays_within_shader_prim_budget() {
+        let f = Follower::default();
+        for style in Style::builtins() {
+            let rig = Rig::build(&f.anim.pose, &style, -2.3, f.anim.eyes(), -1.0, 1.0, 1.0);
+            assert!(rig.prims.len() >= 15 && rig.prims.len() <= rig::MAX_PRIMS, "bad prim count {} for {}", rig.prims.len(), style.id);
+        }
+    }
+
+    #[test]
+    fn config_roundtrip_and_sanitize() {
+        let mut cfg = AppConfig::default();
+        cfg.size = 999.0;
+        cfg.active_fps = 5;
+        let json = serde_json::to_string(&cfg).unwrap();
+        let parsed: AppConfig = serde_json::from_str::<AppConfig>(&json).unwrap().sanitized();
+        assert_eq!(parsed.size, 220.0);
+        assert_eq!(parsed.active_fps, 20);
+        assert_eq!(parsed.preset, "marmalade");
+    }
+}
