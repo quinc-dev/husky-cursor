@@ -1,8 +1,8 @@
 [package]
-name = "cat-cursor-win"
-version = "0.6.0"
+name = "husky-cursor"
+version = "0.7.0"
 edition = "2021"
-description = "Lightweight native Windows 2.5D bone-rigged Cat Cursor overlay in Rust + Win32 + Direct3D 11"
+description = "Lightweight native Windows 2.5D bone-rigged Siberian Husky Cursor overlay in Rust + Win32 + Direct3D 11"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

@@ -3,8 +3,8 @@
 version = 4
 
 [[package]]
-name = "cat-cursor-win"
-version = "0.6.0"
+name = "husky-cursor"
+version = "0.7.0"
 dependencies = [
  "serde",
  "serde_json",

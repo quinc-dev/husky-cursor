@@ -15,7 +15,8 @@ if ($Test) {
 cargo build --release
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-$src = Join-Path $env:CARGO_TARGET_DIR "release\cat-cursor-win.exe"
-$dst = Join-Path (Get-Location) "dist\cat-cursor-win.exe"
+$src = Join-Path $env:CARGO_TARGET_DIR "release\husky-cursor.exe"
+$dst = Join-Path (Get-Location) "dist\husky-cursor.exe"
+Remove-Item (Join-Path (Get-Location) "dist\cat-cursor-win.exe") -Force -ErrorAction SilentlyContinue
 Copy-Item -Path $src -Destination $dst -Force
 Get-Item $dst | Select-Object Name, Length, LastWriteTime

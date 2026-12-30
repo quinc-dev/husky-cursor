@@ -21,9 +21,9 @@ Lightweight native Windows **2.5D bone-rigged Siberian Husky Cursor** overlay in
 
 ## Build & Run
 ```powershell
-.\build.ps1 -Test                        # tests + release exe (~388 KB)
-.\dist\cat-cursor-win.exe --self-test    # headless D3D11 + cursor check
-.\dist\cat-cursor-win.exe                # launch overlay
+.\build.ps1 -Test                        # tests + release exe (~405 KB)
+.\dist\husky-cursor.exe --self-test      # headless D3D11 + cursor check
+.\dist\husky-cursor.exe                  # launch overlay
 ```
 
 Config file: `%APPDATA%\cat-cursor-win\config.json` (**Tray -> Open config folder**).
