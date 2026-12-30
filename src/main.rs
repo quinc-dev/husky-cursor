@@ -43,9 +43,11 @@ fn main() {
         return;
     }
 
-    // Named quit event so husky-hub can ask for a clean shutdown (runs Drop: tray + cursor restore).
+    // Named quit & reload events so husky-hub controls husky-cursor cleanly (single UI!).
     let quit_name = wide("Local\\HuskyCursorWinQuit");
     let quit_event = unsafe { CreateEventW(None, true, false, pcwstr(&quit_name)) }.ok();
+    let reload_name = wide("Local\\HuskyCursorWinReload");
+    let reload_event = unsafe { CreateEventW(None, false, false, pcwstr(&reload_name)) }.ok();
 
     // Unlock 1ms Windows sleep resolution -> rock-solid 60 / 90 / 120 FPS!
     let _timer_guard = win32::TimerGuard::new();
@@ -112,7 +114,17 @@ fn main() {
 
         if let Some(cmd) = win32::take_command() {
             match cmd {
-                win32::CMD_SETTINGS => settings::open_or_focus(overlay.icon, &cfg, enabled),
+                win32::CMD_SETTINGS => {
+                    // Single unified UI: launch sibling husky-hub.exe if present; fallback to built-in settings.
+                    let hub = std::env::current_exe()
+                        .ok()
+                        .and_then(|p| p.parent().map(|d| d.join("husky-hub.exe")));
+                    if let Some(hub_path) = hub.filter(|p| p.exists()) {
+                        let _ = std::process::Command::new(hub_path).spawn();
+                    } else {
+                        settings::open_or_focus(overlay.icon, &cfg, enabled);
+                    }
+                }
                 win32::CMD_THROW_TOY => {
                     let (cx, cy) = win32::cursor_pos();
                     let origin = P2::new(cx as f64 / dpi, -(cy as f64) / dpi);
@@ -191,11 +203,10 @@ fn main() {
                     sounds.play(Sfx::Purr, cfg.sound_enabled);
                 }
                 SettingsEvent::TestSleep => follower.trigger_state(Act::Sleep),
-                SettingsEvent::ThrowToy => {
-                    let (cx, cy) = win32::cursor_pos();
-                    let origin = P2::new(cx as f64 / dpi, -(cy as f64) / dpi);
-                    let dir = if follower.pos.x <= origin.x { 1.0 } else { -1.0 };
-                    active_toy = Some(ThrownToy::spawn(origin, cfg.cursor_style, dir));
+                SettingsEvent::TestYawn => follower.trigger_state(Act::Yawn),
+                SettingsEvent::TestBow => follower.trigger_state(Act::PlayBow),
+                SettingsEvent::TestHowl => {
+                    follower.trigger_state(Act::Howl);
                     sounds.play(Sfx::Bark, cfg.sound_enabled);
                 }
                 SettingsEvent::OpenConfig => {
@@ -219,6 +230,15 @@ fn main() {
         if let Some(ev) = quit_event {
             if unsafe { WaitForSingleObject(ev, 0) } == WAIT_OBJECT_0 {
                 quit = true;
+            }
+        }
+        if let Some(rev) = reload_event {
+            if unsafe { WaitForSingleObject(rev, 0) } == WAIT_OBJECT_0 {
+                cfg = AppConfig::load_or_create();
+                style = cfg.active_style();
+                cursor_mgr.apply(cfg.cursor_style, enabled && !away);
+                win32::set_tray_state(&cfg.preset, cfg.cursor_style, cfg.size, enabled);
+                settings::sync_state(&cfg, enabled);
             }
         }
         if quit {
@@ -332,7 +352,7 @@ fn main() {
                 Act::LeftPaw | Act::RightPaw => sounds.play(Sfx::Tap, cfg.sound_enabled),
                 Act::Fall => sounds.play(Sfx::Dizzy, cfg.sound_enabled),
                 Act::Purr => sounds.play(Sfx::Purr, cfg.sound_enabled),
-                Act::Wake => sounds.play(Sfx::Bark, cfg.sound_enabled),
+                Act::Wake | Act::Howl => sounds.play(Sfx::Bark, cfg.sound_enabled),
                 _ => {}
             }
         }
@@ -415,6 +435,11 @@ fn main() {
             let _ = CloseHandle(ev);
         }
     }
+    if let Some(rev) = reload_event {
+        unsafe {
+            let _ = CloseHandle(rev);
+        }
+    }
     drop(cursor_mgr);
 }
 
@@ -424,12 +449,12 @@ fn run_self_test() -> Result<(), String> {
     let mut surface = Surface::new(240, 230)?;
 
     let cases: [(&str, &str, Act, f32, f32); 6] = [
-        ("husky_baby", "baby_front", Act::Idle, 0.5, -1.75),
-        ("husky_baby", "baby_side", Act::Idle, 0.5, -3.05),
-        ("husky_adult", "adult_walk", Act::Walk, 0.35, -2.1),
-        ("husky_baby", "baby_purr", Act::Purr, 0.7, -1.8),
-        ("husky_adult", "adult_dizzy", Act::Fall, 1.2, -2.1),
-        ("husky_baby", "baby_sleep", Act::Sleep, 1.2, -2.1),
+        ("husky_baby", "baby_shirt", Act::Idle, 0.5, -1.75),
+        ("husky_baby_dark", "baby_clean", Act::Idle, 0.5, -2.0),
+        ("husky_baby", "baby_yawn", Act::Yawn, 0.75, -1.8),
+        ("husky_baby", "baby_bow", Act::PlayBow, 0.5, -2.1),
+        ("husky_baby", "baby_howl", Act::Howl, 0.75, -1.9),
+        ("husky_baby", "baby_dizzy", Act::Fall, 1.2, -2.1),
     ];
 
     for (preset, label, act, seek, base_heading) in cases {

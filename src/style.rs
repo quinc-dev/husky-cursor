@@ -97,17 +97,17 @@ impl Style {
             name: "Baby Husky".into(),
             animal: Animal::Husky,
             pattern: Pattern::Husky,
-            fur: "7E858E".into(),       // soft plush wolf-gray
-            fur2: "F4F5F7".into(),      // snow-white snout, cheeks, brows, paws, belly, tail
-            eye: "2B90E6".into(),       // vivid Husky blue
+            fur: "666F7B".into(),       // crisp slate wolf-gray matching flat-vector icon pack
+            fur2: "F4F6F9".into(),      // snow-white snout, cheeks, brows, paws, belly, tail
+            eye: "4DC3FF".into(),       // vivid Husky ice-blue (left)
             pupil: "11151B".into(),
-            pupil_size: 0.56,
-            eye_size: 1.12,
-            outline: "23272E".into(),   // crisp thin dark charcoal seam
+            pupil_size: 0.54,
+            eye_size: 1.14,
+            outline: "1F242C".into(),   // crisp thin dark charcoal seam
             outline_width: 0.34,
-            inner: "DFE1E5".into(),     // soft pale gray inner ear
+            inner: "F2CDD0".into(),     // soft blush pink inner ear matching icon pack
             nose: true,
-            heterochromia: false,
+            heterochromia: true,        // ice-blue left + warm amber right (matches icon pack!)
             accessory: Accessory::Collar,
             accessory_color: "1E2229".into(), // plush shirt starting softly behind shoulders
             chub: 1.16,
@@ -118,23 +118,6 @@ impl Style {
         }
     }
 
-    /// Adult Plush Husky: longer plush sausage body, taller ears, longer sweeping tail.
-    pub fn husky_adult() -> Self {
-        Self {
-            id: "husky_adult".into(),
-            name: "Adult Husky".into(),
-            chub: 1.08,
-            head: 0.98,
-            ears: 1.10,
-            tail: 0.72,
-            fluff: 1.65,
-            eye_size: 1.00,
-            pupil_size: 0.52,
-            outline_width: 0.34,
-            ..Self::husky_baby()
-        }
-    }
-
     pub fn builtins() -> Vec<Self> {
         vec![
             Self::husky_baby(),
@@ -142,16 +125,8 @@ impl Style {
                 id: "husky_baby_dark".into(),
                 name: "Baby Husky (No Shirt)".into(),
                 accessory: Accessory::None,
-                fur: "69717B".into(),
+                fur: "5E6774".into(),
                 ..Self::husky_baby()
-            },
-            Self::husky_adult(),
-            Self {
-                id: "husky_adult_dark".into(),
-                name: "Adult Husky (No Shirt)".into(),
-                accessory: Accessory::None,
-                fur: "646C76".into(),
-                ..Self::husky_adult()
             },
         ]
     }

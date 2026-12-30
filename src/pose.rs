@@ -19,6 +19,9 @@ pub enum Act {
     Stretch,
     Meow,
     Roll,
+    Yawn,
+    PlayBow,
+    Howl,
 }
 
 impl Act {
@@ -31,6 +34,9 @@ impl Act {
             Act::Stretch => Some(1.30),
             Act::Wake => Some(0.90),
             Act::Meow => Some(1.10),
+            Act::Yawn => Some(1.60),
+            Act::PlayBow => Some(1.35),
+            Act::Howl => Some(1.65),
             _ => None,
         }
     }
@@ -397,6 +403,39 @@ impl Animator {
                     p.tail_up += (time * 6.0).sin() * 0.1;
                 }
             }
+            Act::Yawn => {
+                self.sit(&mut p);
+                let k = smooth(self.t / 0.30) * (1.0 - smooth((self.t - 1.15) / 0.38));
+                p.head_pitch = 0.36 * k;
+                p.head.z += 2.6 * k;
+                p.chest.z += 1.6 * k;
+                p.mouth = k;
+                p.eye_open = 1.0 - k;
+                p.ear_back = 0.28 * k;
+                p.squash = -0.06 * k;
+            }
+            Act::PlayBow => {
+                self.bow(&mut p);
+                let bounce = (time * 9.5).sin();
+                p.hip.z += bounce * 1.4;
+                p.tail_up = 1.35 + bounce * 0.18;
+                p.tail_side = (time * 14.0).sin() * 0.72;
+                p.tail_wave = 0.34;
+                p.ear_back = 0.15;
+            }
+            Act::Howl => {
+                self.sit(&mut p);
+                let k = smooth(self.t / 0.22) * (1.0 - smooth((self.t - 1.25) / 0.36));
+                p.head_pitch = 0.56 * k;
+                p.head.z += 4.2 * k;
+                p.head.x -= 2.0 * k;
+                p.chest.z += 1.8 * k;
+                p.mouth = 0.92 * k;
+                p.eye_open = 1.0 - 0.85 * k;
+                p.ear_back = 0.42 * k;
+                p.tail_up = 0.45 + 0.20 * k;
+                p.tail_side = (time * 5.0).sin() * 0.22;
+            }
             Act::Drag => {
                 self.walk(&mut p);
                 let (hl, hr) = (p.hl, p.hr);
@@ -532,7 +571,9 @@ impl Animator {
             p.head.x -= lean;
             p.head.z -= lean.abs() * 0.3;
             p.hip.z -= (-lean).max(0.0) * 0.6;
-            p.ear_back += self.push.max(0.0) * 0.5;
+            // Expressive ear inertia bouncing with stride and acceleration
+            let ear_bob = if self.act == Act::Idle { 0.0 } else { (self.phase * 4.0 * PI).sin() * 0.12 };
+            p.ear_back += self.push.max(0.0) * 0.55 + ear_bob + bend.abs() * 0.16;
             p.tail_up -= self.push * 0.12;
             p.tail_side -= bend * 0.8;
             p.tail_side_curl -= bend * 0.05;

@@ -16,12 +16,18 @@ const RECYCLE_KEY: &str =
     r"Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID\{645FF040-5081-101B-9F08-00AA002F954E}\DefaultIcon";
 const THIS_PC_KEY: &str =
     r"Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID\{20D04FE0-3AEA-1069-A2D8-08002B30309D}\DefaultIcon";
+const USER_PROFILE_KEY: &str =
+    r"Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID\{59031A47-3F72-44A7-89C5-5595FE6B30EE}\DefaultIcon";
 
-// Authentic multi-resolution (16..256px) ICO assets rendered from the original Husky mascot.
+// Authentic multi-resolution (16..256px) 2D flat-vector Husky ICO assets (Wave 1 + Wave 2).
 const RECYCLE_EMPTY_ICO: &[u8] = include_bytes!("../../../assets/icons/recycle_empty.ico");
 const RECYCLE_FULL_ICO: &[u8] = include_bytes!("../../../assets/icons/recycle_full.ico");
 const THIS_PC_ICO: &[u8] = include_bytes!("../../../assets/icons/this_pc.ico");
 const HUSKY_FOLDER_ICO: &[u8] = include_bytes!("../../../assets/icons/husky_folder.ico");
+const USER_PROFILE_ICO: &[u8] = include_bytes!("../../../assets/icons/user_profile.ico");
+const DOWNLOADS_ICO: &[u8] = include_bytes!("../../../assets/icons/downloads.ico");
+const PICTURES_ICO: &[u8] = include_bytes!("../../../assets/icons/pictures.ico");
+const MUSIC_ICO: &[u8] = include_bytes!("../../../assets/icons/music.ico");
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct IconsBackup {
@@ -36,11 +42,15 @@ fn wide(s: &str) -> Vec<u16> {
 pub fn export_all(out_dir: &Path) -> Result<Vec<PathBuf>, String> {
     std::fs::create_dir_all(out_dir)
         .map_err(|e| format!("Failed to create {}: {e}", out_dir.display()))?;
-    let specs: [(&str, &[u8]); 4] = [
+    let specs: [(&str, &[u8]); 8] = [
         ("recycle_empty.ico", RECYCLE_EMPTY_ICO),
         ("recycle_full.ico", RECYCLE_FULL_ICO),
         ("this_pc.ico", THIS_PC_ICO),
         ("husky_folder.ico", HUSKY_FOLDER_ICO),
+        ("user_profile.ico", USER_PROFILE_ICO),
+        ("downloads.ico", DOWNLOADS_ICO),
+        ("pictures.ico", PICTURES_ICO),
+        ("music.ico", MUSIC_ICO),
     ];
     let mut out = Vec::with_capacity(specs.len());
     for (name, bytes) in specs {
@@ -133,6 +143,7 @@ fn apply_icons() -> Result<(), String> {
         (RECYCLE_KEY, "empty", "recycle_empty.ico"),
         (RECYCLE_KEY, "full", "recycle_full.ico"),
         (THIS_PC_KEY, "", "this_pc.ico"),
+        (USER_PROFILE_KEY, "", "user_profile.ico"),
     ];
 
     if !bpath.exists() {
@@ -209,7 +220,7 @@ mod tests {
         let dir = std::env::temp_dir().join("husky_icons_export_test");
         let _ = std::fs::remove_dir_all(&dir);
         let files = export_all(&dir).unwrap();
-        assert_eq!(files.len(), 4);
+        assert_eq!(files.len(), 8);
         for f in &files {
             let bytes = std::fs::read(f).unwrap();
             assert_eq!(&bytes[0..4], &[0, 0, 1, 0]); // ICO magic

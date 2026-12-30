@@ -106,6 +106,7 @@ impl Follower {
             Act::Fall => (2, self.anim.t),
             Act::Purr => (3, self.anim.t),
             Act::LeftPaw | Act::RightPaw | Act::BothPaws if self.anim.t < 0.38 => (4, self.anim.t),
+            Act::Howl => (5, self.anim.t),
             _ => (0, 0.0),
         }
     }
@@ -135,10 +136,10 @@ impl Follower {
         let k = self.size * self.shrink;
         let act = self.anim.act;
 
-        // Shake-vs-petting detector (5 rapid reversals -> Fall if fast, Purr if gentle).
+        // Intentional petting/shake detector (6 brisk >=45px reversals within 0.95s).
         if dx != 0.0 {
             if dx * self.dir_x < 0.0 {
-                if self.run_x.abs() > 14.0 && (self.clock - self.run_start) < 0.6 {
+                if self.run_x.abs() > 45.0 && (self.clock - self.run_start) < 0.42 {
                     let speed = self.run_x.abs() / (self.clock - self.run_start).max(0.01);
                     self.reversals.push((self.clock, speed));
                 }
@@ -152,14 +153,14 @@ impl Follower {
             self.dir_x = dx;
         }
         let clock = self.clock;
-        self.reversals.retain(|&(at, _)| clock - at <= 1.3);
+        self.reversals.retain(|&(at, _)| clock - at <= 0.95);
         let mut shake = None;
-        if self.reversals.len() >= 4 && self.cooldown <= 0.0 && !m.left {
+        if self.reversals.len() >= 6 && self.cooldown <= 0.0 && !m.left {
             let avg = self.reversals.iter().map(|&(_, s)| s).sum::<f64>()
                 / self.reversals.len() as f64;
-            shake = Some(if avg > 850.0 { Act::Fall } else { Act::Purr });
+            shake = Some(if avg > 1050.0 { Act::Fall } else { Act::Purr });
             self.reversals.clear();
-            self.cooldown = 2.6;
+            self.cooldown = 6.5;
         }
 
         // Leash-follow heading: paws sit just behind the cursor tip.
@@ -280,6 +281,8 @@ impl Follower {
             self.anim.play(Act::Wake, false);
         } else if self.idle > self.sleep_after_sec && self.allow_sleep {
             self.anim.play(Act::Sleep, false);
+        } else if self.idle > (self.sleep_after_sec - 2.2).max(8.0) && self.allow_sleep && act != Act::Yawn && act != Act::Sleep {
+            self.anim.play(Act::Yawn, true);
         } else if self.idle > 6.0 {
             if self.idle > self.next_stretch {
                 self.next_stretch = self.idle + self.rng.range(14.0, 24.0) as f64;

@@ -1,13 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use husky_tokens::{palette, suite_root};
+use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{CloseHandle, COLORREF, ERROR_SUCCESS, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE};
@@ -31,13 +30,78 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_PAINT, WNDCLASSW, WS_CAPTION, WS_MINIMIZEBOX, WS_SYSMENU,
 };
 
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+const RELEASES_URL: &str = "https://github.com/quinc-dev/husky-cursor/releases/latest";
+const RELEASES_API: &str = "https://api.github.com/repos/quinc-dev/husky-cursor/releases/latest";
 const HUSKY_ICON_BGRA: &[u8] = include_bytes!("../../../assets/husky_32.bgra");
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_VALUE: &str = "HuskyCursor";
 
-const CW: i32 = 468;
-const CH: i32 = 396;
+const CW: i32 = 472;
+const CH: i32 = 576;
 const PAD: i32 = 24;
+const INNER: i32 = CW - PAD * 2; // 424px unified grid
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+struct CursorCfg {
+    preset: String,
+    size: f64,
+    cursor_style: String,
+    allow_sleep: bool,
+    sleep_after_sec: f64,
+    hide_while_typing: bool,
+    sound_enabled: bool,
+    active_fps: u32,
+    idle_fps: u32,
+}
+
+impl Default for CursorCfg {
+    fn default() -> Self {
+        Self {
+            preset: "husky_baby".into(),
+            size: 62.0,
+            cursor_style: "bone".into(),
+            allow_sleep: true,
+            sleep_after_sec: 35.0,
+            hide_while_typing: true,
+            sound_enabled: true,
+            active_fps: 90,
+            idle_fps: 15,
+        }
+    }
+}
+
+impl CursorCfg {
+    fn path() -> PathBuf {
+        let base = std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."));
+        base.join("cat-cursor-win").join("config.json")
+    }
+
+    fn load() -> Self {
+        let p = Self::path();
+        if let Ok(raw) = std::fs::read_to_string(&p) {
+            if let Ok(cfg) = serde_json::from_str::<Self>(raw.trim_start_matches('\u{feff}')) {
+                return cfg;
+            }
+        }
+        Self::default()
+    }
+
+    fn save(&self) -> Result<(), String> {
+        let p = Self::path();
+        if let Some(parent) = p.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("{e}"))?;
+        }
+        let json = serde_json::to_string_pretty(self).map_err(|e| format!("{e}"))?;
+        std::fs::write(&p, json).map_err(|e| format!("{e}"))?;
+        signal_event("Local\\HuskyCursorWinReload");
+        Ok(())
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
@@ -48,8 +112,14 @@ enum Action {
     SoundsRestore,
     IconsApply,
     IconsRestore,
+    SetPreset(&'static str),
+    SetPointer(&'static str),
+    SetSize(u32),
+    ToggleSleep,
+    ToggleHideTyping,
+    ToggleSound,
     ToggleStartup,
-    ExportAll,
+    CheckUpdate,
     OpenFolder,
 }
 
@@ -57,6 +127,7 @@ enum Action {
 enum BtnKind {
     Primary,
     Ghost,
+    Segment,
     Toggle,
 }
 
@@ -70,6 +141,7 @@ struct Button {
 }
 
 struct HubState {
+    cfg: CursorCfg,
     sounds_on: bool,
     icons_on: bool,
     startup_on: bool,
@@ -81,10 +153,11 @@ struct HubState {
 impl HubState {
     fn new() -> Self {
         let mut s = Self {
+            cfg: CursorCfg::load(),
             sounds_on: false,
             icons_on: false,
             startup_on: false,
-            status_line: "Ready — all modules are standalone and reversible.".into(),
+            status_line: "Ready — single hub for all Husky modules.".into(),
             hover: None,
             buttons: Vec::new(),
         };
@@ -103,46 +176,61 @@ impl HubState {
     }
 
     fn rebuild_buttons(&mut self) {
-        let mut b = Vec::with_capacity(10);
+        let mut b = Vec::with_capacity(24);
         let right = CW - PAD;
-        // Row 0: Husky Cursor (Launch / Stop)
-        b.push(Button { rect: [right - 156, 96, 74, 30], label: "Launch", action: Action::CursorStart, kind: BtnKind::Primary, active: false });
-        b.push(Button { rect: [right - 76, 96, 76, 30], label: "Stop", action: Action::CursorStop, kind: BtnKind::Ghost, active: false });
-        // Row 1: Sound Scheme (Test / Apply / Restore)
-        b.push(Button { rect: [right - 216, 168, 54, 30], label: "Test", action: Action::SoundsPreview, kind: BtnKind::Ghost, active: false });
-        b.push(Button { rect: [right - 156, 168, 74, 30], label: "Apply", action: Action::SoundsApply, kind: BtnKind::Primary, active: false });
-        b.push(Button { rect: [right - 76, 168, 76, 30], label: "Restore", action: Action::SoundsRestore, kind: BtnKind::Ghost, active: false });
-        // Row 2: Desktop Icons (Apply / Restore)
-        b.push(Button { rect: [right - 156, 240, 74, 30], label: "Apply", action: Action::IconsApply, kind: BtnKind::Primary, active: false });
-        b.push(Button { rect: [right - 76, 240, 76, 30], label: "Restore", action: Action::IconsRestore, kind: BtnKind::Ghost, active: false });
-        let fy = 324;
+
+        // Top section: independent module actions
+        b.push(Button { rect: [right - 156, 86, 74, 28], label: "Launch", action: Action::CursorStart, kind: BtnKind::Primary, active: false });
+        b.push(Button { rect: [right - 76, 86, 76, 28], label: "Stop", action: Action::CursorStop, kind: BtnKind::Ghost, active: false });
+
+        b.push(Button { rect: [right - 216, 134, 54, 28], label: "Test", action: Action::SoundsPreview, kind: BtnKind::Ghost, active: false });
+        b.push(Button { rect: [right - 156, 134, 74, 28], label: "Apply", action: Action::SoundsApply, kind: BtnKind::Primary, active: false });
+        b.push(Button { rect: [right - 76, 134, 76, 28], label: "Restore", action: Action::SoundsRestore, kind: BtnKind::Ghost, active: false });
+
+        b.push(Button { rect: [right - 156, 182, 74, 28], label: "Apply", action: Action::IconsApply, kind: BtnKind::Primary, active: false });
+        b.push(Button { rect: [right - 76, 182, 76, 28], label: "Restore", action: Action::IconsRestore, kind: BtnKind::Ghost, active: false });
+
+        // Baby Husky unified settings (directly syncs config.json + Named Reload Event!)
+        for (r, (lbl, id)) in row_rects(256, 30, 2, 6).into_iter().zip([("With Shirt", "husky_baby"), ("No Shirt", "husky_baby_dark")]) {
+            b.push(Button { rect: r, label: lbl, action: Action::SetPreset(id), kind: BtnKind::Segment, active: self.cfg.preset == id });
+        }
+        let ptrs = [("Bone", "bone"), ("Yarn", "yarn"), ("Tennis", "tennis"), ("Laser", "laser"), ("Arrow", "default")];
+        for (r, (lbl, id)) in row_rects(318, 30, 5, 5).into_iter().zip(ptrs) {
+            b.push(Button { rect: r, label: lbl, action: Action::SetPointer(id), kind: BtnKind::Segment, active: self.cfg.cursor_style == id });
+        }
+        for (r, (lbl, sz)) in row_rects(380, 30, 4, 6).into_iter().zip([("45%", 45u32), ("62%", 62u32), ("78%", 78u32), ("94%", 94u32)]) {
+            b.push(Button { rect: r, label: lbl, action: Action::SetSize(sz), kind: BtnKind::Segment, active: (self.cfg.size - sz as f64).abs() < 6.0 });
+        }
+        let tr = row_rects(422, 30, 3, 6);
+        b.push(Button { rect: tr[0], label: "Auto Sleep", action: Action::ToggleSleep, kind: BtnKind::Toggle, active: self.cfg.allow_sleep });
+        b.push(Button { rect: tr[1], label: "Hide Typing", action: Action::ToggleHideTyping, kind: BtnKind::Toggle, active: self.cfg.hide_while_typing });
+        b.push(Button { rect: tr[2], label: "Sound FX", action: Action::ToggleSound, kind: BtnKind::Toggle, active: self.cfg.sound_enabled });
+
+        // Footer (Start with Windows | Check Update | Open Folder)
+        let fy = 498;
+        let w_startup = 172;
         let gap = 8;
-        let inner = CW - PAD * 2;
-        let w_startup = 176;
-        let w_other = (inner - w_startup - gap * 2) / 2;
-        b.push(Button {
-            rect: [PAD, fy, w_startup, 32],
-            label: "Start with Windows",
-            action: Action::ToggleStartup,
-            kind: BtnKind::Toggle,
-            active: self.startup_on,
-        });
-        b.push(Button {
-            rect: [PAD + w_startup + gap, fy, w_other, 32],
-            label: "Export Packs",
-            action: Action::ExportAll,
-            kind: BtnKind::Ghost,
-            active: false,
-        });
-        b.push(Button {
-            rect: [PAD + w_startup + gap * 2 + w_other, fy, inner - w_startup - gap * 2 - w_other, 32],
-            label: "Open Folder",
-            action: Action::OpenFolder,
-            kind: BtnKind::Ghost,
-            active: false,
-        });
+        let w_other = (INNER - w_startup - gap * 2) / 2;
+        b.push(Button { rect: [PAD, fy, w_startup, 32], label: "Start with Windows", action: Action::ToggleStartup, kind: BtnKind::Toggle, active: self.startup_on });
+        b.push(Button { rect: [PAD + w_startup + gap, fy, w_other, 32], label: "Check Update", action: Action::CheckUpdate, kind: BtnKind::Ghost, active: false });
+        b.push(Button { rect: [PAD + w_startup + gap * 2 + w_other, fy, INNER - w_startup - gap * 2 - w_other, 32], label: "Open Folder", action: Action::OpenFolder, kind: BtnKind::Ghost, active: false });
+
         self.buttons = b;
     }
+}
+
+fn row_rects(y: i32, h: i32, count: usize, gap: i32) -> Vec<[i32; 4]> {
+    let total_gap = gap * (count as i32 - 1);
+    let base_w = (INNER - total_gap) / count as i32;
+    let rem = (INNER - total_gap) % count as i32;
+    let mut out = Vec::with_capacity(count);
+    let mut x = PAD;
+    for i in 0..count {
+        let w = base_w + if (i as i32) < rem { 1 } else { 0 };
+        out.push([x, y, w, h]);
+        x += w + gap;
+    }
+    out
 }
 
 thread_local! {
@@ -151,6 +239,18 @@ thread_local! {
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+fn signal_event(name: &str) -> bool {
+    unsafe {
+        let wn = wide(name);
+        if let Ok(ev) = OpenEventW(EVENT_MODIFY_STATE, false, PCWSTR(wn.as_ptr())) {
+            let _ = SetEvent(ev);
+            let _ = CloseHandle(ev);
+            return true;
+        }
+    }
+    false
 }
 
 fn sibling_exe(name: &str) -> PathBuf {
@@ -188,21 +288,12 @@ fn read_startup_value() -> Option<String> {
         let wk = wide(RUN_KEY);
         let wn = wide(RUN_VALUE);
         let mut hkey = HKEY::default();
-        if RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(wk.as_ptr()), 0, KEY_READ, &mut hkey)
-            != ERROR_SUCCESS
-        {
+        if RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(wk.as_ptr()), 0, KEY_READ, &mut hkey) != ERROR_SUCCESS {
             return None;
         }
         let mut buf = [0u16; 512];
         let mut bytes = (buf.len() * 2) as u32;
-        let res = RegQueryValueExW(
-            hkey,
-            PCWSTR(wn.as_ptr()),
-            None,
-            None,
-            Some(buf.as_mut_ptr() as *mut u8),
-            Some(&mut bytes),
-        );
+        let res = RegQueryValueExW(hkey, PCWSTR(wn.as_ptr()), None, None, Some(buf.as_mut_ptr() as *mut u8), Some(&mut bytes));
         let _ = RegCloseKey(hkey);
         if res != ERROR_SUCCESS || bytes < 2 {
             return None;
@@ -217,11 +308,8 @@ fn is_startup_enabled() -> bool {
     read_startup_value().is_some()
 }
 
-/// If Start with Windows points to a moved/deleted husky-cursor.exe, repoint it to our sibling exe.
 fn repair_startup_path_if_moved() -> bool {
-    let Some(raw) = read_startup_value() else {
-        return false;
-    };
+    let Some(raw) = read_startup_value() else { return false };
     let current = PathBuf::from(raw.trim().trim_matches('"'));
     let expected = sibling_exe("husky-cursor.exe");
     if !current.exists() && expected.exists() {
@@ -271,6 +359,46 @@ fn open_folder(path: &Path) {
     }
 }
 
+fn open_url(url: &str) {
+    let w = wide(url);
+    let verb = wide("open");
+    unsafe {
+        ShellExecuteW(None, PCWSTR(verb.as_ptr()), PCWSTR(w.as_ptr()), None, None, SW_SHOWNORMAL);
+    }
+}
+
+fn check_github_update() -> Result<String, String> {
+    let out = Command::new("curl.exe")
+        .args(["-sL", "--max-time", "5", "-H", "User-Agent: husky-hub", RELEASES_API])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("curl.exe failed: {e}"))?;
+    if !out.status.success() {
+        open_url(RELEASES_URL);
+        return Ok("Opened GitHub Releases page.".into());
+    }
+    let body = String::from_utf8_lossy(&out.stdout);
+    let parsed: serde_json::Value = match serde_json::from_str(&body) {
+        Ok(v) => v,
+        Err(_) => {
+            open_url(RELEASES_URL);
+            return Ok("Opened GitHub Releases page.".into());
+        }
+    };
+    let latest = parsed.get("tag_name").and_then(|v| v.as_str()).unwrap_or("").trim();
+    let clean_latest = latest.trim_start_matches('v');
+    if clean_latest.is_empty() {
+        open_url(RELEASES_URL);
+        return Ok("Opened GitHub Releases page.".into());
+    }
+    if clean_latest == APP_VERSION {
+        Ok(format!("Up to date (v{APP_VERSION})."))
+    } else {
+        open_url(RELEASES_URL);
+        Ok(format!("Update available: {latest} (you have v{APP_VERSION})."))
+    }
+}
+
 fn exec_action(st: &mut HubState, action: Action) {
     let msg = match action {
         Action::CursorStart => {
@@ -278,53 +406,50 @@ fn exec_action(st: &mut HubState, action: Action) {
             Command::new(&p).spawn().map(|_| "Launched husky-cursor.exe".into()).map_err(|e| format!("{e}"))
         }
         Action::CursorStop => {
-            // Signal Named Event first so husky-cursor exits cleanly (runs Drop: removes tray + restores pointer).
-            let mut signaled = false;
-            unsafe {
-                let name = wide("Local\\HuskyCursorWinQuit");
-                if let Ok(ev) = OpenEventW(EVENT_MODIFY_STATE, false, PCWSTR(name.as_ptr())) {
-                    let _ = SetEvent(ev);
-                    let _ = CloseHandle(ev);
-                    signaled = true;
-                }
-            }
+            let signaled = signal_event("Local\\HuskyCursorWinQuit");
             if signaled {
                 std::thread::sleep(std::time::Duration::from_millis(220));
             }
-            // Fallback force-kill only if process didn't exit cleanly.
-            let _ = Command::new("taskkill")
-                .args(["/IM", "husky-cursor.exe", "/F"])
-                .creation_flags(CREATE_NO_WINDOW)
-                .output();
+            let _ = Command::new("taskkill").args(["/IM", "husky-cursor.exe", "/F"]).creation_flags(CREATE_NO_WINDOW).output();
             unsafe {
                 let _ = SystemParametersInfoW(SPI_SETCURSORS, 0, None, SPIF_SENDCHANGE);
             }
-            Ok(if signaled {
-                "Stopped Husky Cursor cleanly & restored pointer.".into()
-            } else {
-                "Restored default Windows pointer.".into()
-            })
+            Ok(if signaled { "Stopped Husky Cursor cleanly & restored pointer.".into() } else { "Restored default Windows pointer.".into() })
         }
         Action::SoundsPreview => run_module("husky-sounds.exe", &["preview"]),
         Action::SoundsApply => run_module("husky-sounds.exe", &["apply"]),
         Action::SoundsRestore => run_module("husky-sounds.exe", &["restore"]),
         Action::IconsApply => run_module("husky-icons.exe", &["apply"]),
         Action::IconsRestore => run_module("husky-icons.exe", &["restore"]),
+        Action::SetPreset(id) => {
+            st.cfg.preset = id.into();
+            st.cfg.save().map(|_| format!("Outfit: {id}"))
+        }
+        Action::SetPointer(id) => {
+            st.cfg.cursor_style = id.into();
+            st.cfg.save().map(|_| format!("Pointer: {id}"))
+        }
+        Action::SetSize(sz) => {
+            st.cfg.size = sz as f64;
+            st.cfg.save().map(|_| format!("Size: {sz}%"))
+        }
+        Action::ToggleSleep => {
+            st.cfg.allow_sleep = !st.cfg.allow_sleep;
+            st.cfg.save().map(|_| if st.cfg.allow_sleep { "Auto Sleep ON" } else { "Auto Sleep OFF" }.into())
+        }
+        Action::ToggleHideTyping => {
+            st.cfg.hide_while_typing = !st.cfg.hide_while_typing;
+            st.cfg.save().map(|_| if st.cfg.hide_while_typing { "Hide Typing ON" } else { "Hide Typing OFF" }.into())
+        }
+        Action::ToggleSound => {
+            st.cfg.sound_enabled = !st.cfg.sound_enabled;
+            st.cfg.save().map(|_| if st.cfg.sound_enabled { "Sound FX ON" } else { "Sound FX OFF" }.into())
+        }
         Action::ToggleStartup => {
             let next = !st.startup_on;
-            set_startup(next).map(|_| {
-                if next { "Start with Windows enabled." } else { "Start with Windows disabled." }.into()
-            })
+            set_startup(next).map(|_| if next { "Start with Windows enabled." } else { "Start with Windows disabled." }.into())
         }
-        Action::ExportAll => {
-            let base = suite_root().unwrap_or_else(|_| PathBuf::from(".")).join("exports");
-            let r1 = run_module("husky-sounds.exe", &["export", "--out", &base.join("sounds").to_string_lossy()]);
-            let r2 = run_module("husky-icons.exe", &["export", "--out", &base.join("icons").to_string_lossy()]);
-            match (r1, r2) {
-                (Ok(_), Ok(_)) => Ok(format!("Exported packs -> {}", base.display())),
-                (Err(e), _) | (_, Err(e)) => Err(e),
-            }
-        }
+        Action::CheckUpdate => check_github_update(),
         Action::OpenFolder => {
             if let Ok(root) = suite_root() {
                 open_folder(&root);
@@ -341,7 +466,7 @@ fn exec_action(st: &mut HubState, action: Action) {
     st.refresh();
 }
 
-// --- Anti-aliased SDF renderer (matte obsidian, hairline grid, zero nested boxes) ---
+// --- Software AA SDF renderer (matte obsidian, hairline grid, zero nested cards) ---
 
 #[inline]
 fn blend_px(buf: &mut [u8], w: i32, h: i32, x: i32, y: i32, c: (u8, u8, u8), a: f32) {
@@ -412,83 +537,80 @@ unsafe fn render_into_dc(mem_dc: HDC, bits: *mut c_void, st: &HubState) {
         px[3] = 255;
     }
 
-    // Header icon + crisp hairline dividers (zero boxy card borders!)
-    blit_icon(buf, CW, CH, PAD, 22);
-    for y in [74, 148, 220, 296] {
+    blit_icon(buf, CW, CH, PAD, 20);
+    for y in [70, 224, 474] {
         for x in PAD..(CW - PAD) {
             blend_px(buf, CW, CH, x, y, palette::HAIRLINE, 1.0);
         }
     }
 
-    // Live status dots beside each module row
     let row_active = [true, st.sounds_on, st.icons_on];
-    for (idx, y) in [104, 176, 248].iter().enumerate() {
+    for (idx, y) in [100, 148, 196].iter().enumerate() {
         let dot = if row_active[idx] { palette::OK_GREEN } else { (78, 88, 104) };
         fill_circle(buf, CW, CH, PAD as f32 + 5.0, *y as f32, 3.6, dot);
     }
 
-    // Render anti-aliased pill buttons
     for (i, b) in st.buttons.iter().enumerate() {
         let hv = st.hover == Some(i);
         let (fill, border) = match b.kind {
-            BtnKind::Primary => {
-                if hv { ((255, 255, 255), (255, 255, 255)) } else { (palette::SNOW, palette::SNOW) }
-            }
-            BtnKind::Ghost | BtnKind::Toggle => {
+            BtnKind::Primary => if hv { ((255, 255, 255), (255, 255, 255)) } else { (palette::SNOW, palette::SNOW) },
+            BtnKind::Segment if b.active => (palette::SNOW, palette::SNOW),
+            BtnKind::Segment | BtnKind::Ghost | BtnKind::Toggle => {
                 if hv { ((34, 40, 50), (66, 76, 94)) } else { (palette::SURFACE, palette::HAIRLINE) }
             }
         };
         fill_round_rect(buf, CW, CH, b.rect, 6.0, fill, border);
         if b.kind == BtnKind::Toggle {
             let dot = if b.active { palette::ICE_BLUE } else { (78, 88, 104) };
-            fill_circle(buf, CW, CH, b.rect[0] as f32 + 16.0, b.rect[1] as f32 + 16.0, 3.8, dot);
+            fill_circle(buf, CW, CH, b.rect[0] as f32 + 15.0, b.rect[1] as f32 + b.rect[3] as f32 * 0.5, 3.6, dot);
         }
     }
 
     SetBkMode(mem_dc, TRANSPARENT);
     let f_title = make_font(-19, 700);
-    let f_sub = make_font(-12, 400);
-    let f_row = make_font(-14, 600);
-    let f_desc = make_font(-11, 400);
+    let f_sub = make_font(-11, 400);
+    let f_sec = make_font(-11, 700);
+    let f_row = make_font(-13, 600);
     let f_btn = make_font(-12, 600);
     let fl = DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX;
     let fc = DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX;
 
     SelectObject(mem_dc, f_title);
     SetTextColor(mem_dc, rgb(palette::SNOW));
-    let mut r = RECT { left: PAD + 44, top: 20, right: CW - PAD, bottom: 42 };
+    let mut r = RECT { left: PAD + 44, top: 18, right: CW - PAD, bottom: 40 };
     let mut t = wide("Husky Windows Suite");
     DrawTextW(mem_dc, &mut t, &mut r, fl);
 
     SelectObject(mem_dc, f_sub);
     SetTextColor(mem_dc, rgb(palette::MUTED));
-    let mut r = RECT { left: PAD + 44, top: 41, right: CW - PAD, bottom: 58 };
-    let mut t = wide("Standalone Windows modules");
+    let mut r = RECT { left: PAD + 44, top: 39, right: CW - PAD, bottom: 56 };
+    let mut t = wide("One hub · standalone modules");
     DrawTextW(mem_dc, &mut t, &mut r, fl);
 
-    let rows: [(&str, &str, i32); 3] = [
-        ("Husky Cursor", "Pet, custom pointer, SFX & toy throw", 92),
-        ("Sound Scheme", "USB, alerts & startup chimes", 164),
-        ("Desktop Icons", "Recycle Bin bowl, This PC & Folder", 236),
-    ];
-    for (title, desc, y) in rows {
-        SelectObject(mem_dc, f_row);
-        SetTextColor(mem_dc, rgb(palette::SNOW));
-        let mut r = RECT { left: PAD + 16, top: y, right: CW - PAD - 170, bottom: y + 20 };
+    SelectObject(mem_dc, f_row);
+    SetTextColor(mem_dc, rgb(palette::SNOW));
+    for (title, y) in [("Husky Cursor", 86), ("Sound Scheme", 134), ("Desktop Icons", 182)] {
+        let mut r = RECT { left: PAD + 16, top: y, right: CW - PAD - 220, bottom: y + 28 };
         let mut w = wide(title);
         DrawTextW(mem_dc, &mut w, &mut r, fl);
+    }
 
-        SelectObject(mem_dc, f_desc);
-        SetTextColor(mem_dc, rgb(palette::MUTED));
-        let mut r = RECT { left: PAD + 16, top: y + 20, right: CW - PAD - 170, bottom: y + 36 };
-        let mut w = wide(desc);
+    SelectObject(mem_dc, f_sec);
+    SetTextColor(mem_dc, rgb(palette::MUTED));
+    for (label, y) in [("OUTFIT", 236), ("POINTER TOY", 298), ("SIZE & BEHAVIOR", 360)] {
+        let mut r = RECT { left: PAD, top: y, right: CW - PAD, bottom: y + 16 };
+        let mut w = wide(label);
         DrawTextW(mem_dc, &mut w, &mut r, fl);
     }
 
     SelectObject(mem_dc, f_btn);
     for b in &st.buttons {
         let [x, y, w, h] = b.rect;
-        let col = if b.kind == BtnKind::Primary { palette::OBSIDIAN } else { palette::SNOW };
+        let col = if b.kind == BtnKind::Primary || (b.kind == BtnKind::Segment && b.active) {
+            palette::OBSIDIAN
+        } else {
+            palette::SNOW
+        };
         SetTextColor(mem_dc, rgb(col));
         let lp = if b.kind == BtnKind::Toggle { 14 } else { 0 };
         let mut r = RECT { left: x + lp, top: y, right: x + w, bottom: y + h };
@@ -496,16 +618,16 @@ unsafe fn render_into_dc(mem_dc: HDC, bits: *mut c_void, st: &HubState) {
         DrawTextW(mem_dc, &mut txt, &mut r, fc);
     }
 
-    SelectObject(mem_dc, f_desc);
+    SelectObject(mem_dc, f_sub);
     SetTextColor(mem_dc, rgb(palette::MUTED));
-    let mut r = RECT { left: PAD, top: 366, right: CW - PAD, bottom: 386 };
+    let mut r = RECT { left: PAD, top: 540, right: CW - PAD, bottom: 562 };
     let mut txt = wide(&st.status_line);
     DrawTextW(mem_dc, &mut txt, &mut r, fl);
 
     let _ = DeleteObject(f_title);
     let _ = DeleteObject(f_sub);
+    let _ = DeleteObject(f_sec);
     let _ = DeleteObject(f_row);
-    let _ = DeleteObject(f_desc);
     let _ = DeleteObject(f_btn);
 }
 

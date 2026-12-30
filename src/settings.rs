@@ -29,7 +29,9 @@ pub enum SettingsEvent {
     TestDizzy,
     TestPurr,
     TestSleep,
-    ThrowToy,
+    TestYawn,
+    TestBow,
+    TestHowl,
     OpenConfig,
     ToggleVisible,
     Quit,
@@ -116,14 +118,12 @@ fn row_rects(y: i32, h: i32, count: usize, gap: i32) -> Vec<[i32; 4]> {
 fn rebuild_pills(st: &mut SettingsState) {
     let mut p = Vec::with_capacity(24);
 
-    // Row 1: Husky Form (4 equal columns across 396px)
+    // Row 1: Baby Husky Outfit (2 equal columns across 396px)
     let forms = [
-        ("Baby", "husky_baby"),
-        ("Baby Clean", "husky_baby_dark"),
-        ("Adult", "husky_adult"),
-        ("Adult Clean", "husky_adult_dark"),
+        ("With Shirt", "husky_baby"),
+        ("No Shirt", "husky_baby_dark"),
     ];
-    for (r, (lbl, id)) in row_rects(86, 32, 4, 6).into_iter().zip(forms) {
+    for (r, (lbl, id)) in row_rects(86, 32, 2, 8).into_iter().zip(forms) {
         p.push(Pill { rect: r, label: lbl, event: SettingsEvent::Preset(id), active: st.cfg_preset == id, kind: PillKind::Segment });
     }
 
@@ -157,14 +157,16 @@ fn rebuild_pills(st: &mut SettingsState) {
     p.push(Pill { rect: tr[1], label: "Hide Typing", event: SettingsEvent::ToggleHideTyping, active: st.cfg_hide_typing, kind: PillKind::Toggle });
     p.push(Pill { rect: tr[2], label: "Sound FX", event: SettingsEvent::ToggleSound, active: st.cfg_sound, kind: PillKind::Toggle });
 
-    // Row 6: Preview Reactions & Toy (4 equal columns)
+    // Row 6: Preview Reactions & Toy (compact 7-button clean strip split across 2 aligned tiers? Keep 1 crisp 6-col row!)
     let rx = [
         ("Dizzy", SettingsEvent::TestDizzy),
         ("Happy", SettingsEvent::TestPurr),
         ("Sleep", SettingsEvent::TestSleep),
-        ("Throw Toy", SettingsEvent::ThrowToy),
+        ("Yawn", SettingsEvent::TestYawn),
+        ("Bow", SettingsEvent::TestBow),
+        ("Howl", SettingsEvent::TestHowl),
     ];
-    for (r, (lbl, ev)) in row_rects(386, 30, 4, 6).into_iter().zip(rx) {
+    for (r, (lbl, ev)) in row_rects(386, 30, 6, 5).into_iter().zip(rx) {
         p.push(Pill { rect: r, label: lbl, event: ev, active: false, kind: PillKind::Action });
     }
 

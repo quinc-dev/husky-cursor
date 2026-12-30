@@ -262,17 +262,28 @@ float4 shade(float2 at) {
         float h2 = 0.15;
         col = lerp(col, float3(0.08, 0.08, 0.10), cover((length(g / float2(w2, h2)) - 1.0) * h2, aa / u.headC.w));
         if (vF.z > 0.12) {
-            float philtrum = sdSegment(g, float2(0.0, -0.14), float2(0.0, -0.32)) - 0.022;
-            float mw = 0.16 * max(0.35, abs(vF.z));
-            float frownL = sdSegment(g, float2(0.0, -0.32), float2(-mw, -0.40)) - 0.022;
-            float frownR = sdSegment(g, float2(0.0, -0.32), float2(mw, -0.40)) - 0.022;
-            float dMouth = min(philtrum, min(frownL, frownR));
-            col = lerp(col, float3(0.09, 0.10, 0.13), cover(dMouth, aa / u.headC.w));
+            float mouthOpen = clamp(u.p2.x, 0.0, 1.0);
+            if (mouthOpen > 0.18) {
+                float2 mg = g - float2(0.0, -0.34);
+                float mr = 0.075 + 0.085 * mouthOpen;
+                float dOpen = (length(mg / float2(mr * 0.9, mr * 1.15)) - 1.0) * mr;
+                col = lerp(col, float3(0.14, 0.08, 0.10), cover(dOpen, aa / u.headC.w));
+                float dTongue = (length((mg - float2(0.0, -mr * 0.35)) / float2(mr * 0.58, mr * 0.45)) - 1.0) * mr;
+                col = lerp(col, float3(0.92, 0.46, 0.54), cover(dTongue, aa / u.headC.w) * smoothstep(0.28, 0.65, mouthOpen));
+            } else {
+                float philtrum = sdSegment(g, float2(0.0, -0.14), float2(0.0, -0.32)) - 0.022;
+                float mw = 0.16 * max(0.35, abs(vF.z));
+                float frownL = sdSegment(g, float2(0.0, -0.32), float2(-mw, -0.40)) - 0.022;
+                float frownR = sdSegment(g, float2(0.0, -0.32), float2(mw, -0.40)) - 0.022;
+                float dMouth = min(philtrum, min(frownL, frownR));
+                col = lerp(col, float3(0.09, 0.10, 0.13), cover(dMouth, aa / u.headC.w));
+            }
         }
     }
 
     float inside = cover(D, aa), ow = u.p1.y, rim = cover(D - ow, aa);
-    float shadow = u.p3.x * (.85 * smoothstep(9.0, -12.0, S) + .75 * smoothstep(8.0, -5.0, contact));
+    float heightAtten = clamp(1.0 - max(u.headC.y - 84.0, 0.0) * 0.008, 0.48, 1.0);
+    float shadow = u.p3.x * heightAtten * (.85 * smoothstep(9.0, -12.0, S) + .75 * smoothstep(8.0, -5.0, contact));
     float4 c = float4(0, 0, 0, shadow);
     c = c * (1 - rim) + float4(u.outline.rgb, 1) * rim;
     c = c * (1 - inside) + float4(col, 1) * inside;
@@ -321,6 +332,19 @@ float4 shade(float2 at) {
         float ringR = 14.0 + prog * 34.0;
         float dr = abs(length((p - rc) * float2(1.0, 1.8)) - ringR) - 2.4 * (1.0 - prog);
         c = over(c, float3(0.30, 0.78, 1.00), cover(dr, aa) * (1.0 - prog) * 0.85);
+    } else if (fxKind == 5) {
+        // Rising ice-blue sound wave arcs for Howl ("Awooo!")
+        float2 wc = anchor + float2(16.0, 8.0);
+        [unroll] for (int k = 0; k < 2; k++) {
+            float prog = frac(ft * 1.15 + k * 0.5);
+            float radW = 10.0 + prog * 28.0;
+            float2 dp = p - wc;
+            float ang = atan2(dp.y, dp.x);
+            float arcMask = step(0.15, ang) * step(ang, 1.55);
+            float dw = abs(length(dp) - radW) - 1.8;
+            float alpha = sin(prog * 3.14159) * arcMask * 0.9;
+            c = over(c, float3(0.30, 0.76, 1.00), cover(dw, aa) * alpha);
+        }
     }
 
     return c;
