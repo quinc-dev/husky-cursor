@@ -1,4 +1,4 @@
-# Husky Windows Suite (`v0.11.0`)
+# Husky Windows Suite (`v0.13.0`)
 
 Lightweight, modular, zero-runtime **Windows 10/11 desktop customization suite** built in **Rust + Win32 + Direct3D 11**. Every module ships as its own standalone `.exe` with fail-closed backups under `%LOCALAPPDATA%\HuskySuite\backups\` and 1-click **Restore**.
 

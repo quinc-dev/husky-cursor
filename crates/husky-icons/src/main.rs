@@ -18,20 +18,30 @@ const THIS_PC_KEY: &str =
     r"Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID\{20D04FE0-3AEA-1069-A2D8-08002B30309D}\DefaultIcon";
 const USER_PROFILE_KEY: &str =
     r"Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID\{59031A47-3F72-44A7-89C5-5595FE6B30EE}\DefaultIcon";
+const NETWORK_KEY: &str =
+    r"Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID\{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}\DefaultIcon";
+const CONTROL_PANEL_KEY: &str =
+    r"Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID\{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}\DefaultIcon";
 
-// Authentic multi-resolution (16..256px) 2D flat-vector Husky ICO assets (full 12-icon pack).
-const RECYCLE_EMPTY_ICO: &[u8] = include_bytes!("../../../assets/icons/recycle_empty.ico");
-const RECYCLE_FULL_ICO: &[u8] = include_bytes!("../../../assets/icons/recycle_full.ico");
-const THIS_PC_ICO: &[u8] = include_bytes!("../../../assets/icons/this_pc.ico");
-const HUSKY_FOLDER_ICO: &[u8] = include_bytes!("../../../assets/icons/husky_folder.ico");
-const USER_PROFILE_ICO: &[u8] = include_bytes!("../../../assets/icons/user_profile.ico");
-const DOWNLOADS_ICO: &[u8] = include_bytes!("../../../assets/icons/downloads.ico");
-const PICTURES_ICO: &[u8] = include_bytes!("../../../assets/icons/pictures.ico");
-const MUSIC_ICO: &[u8] = include_bytes!("../../../assets/icons/music.ico");
-const DOCUMENTS_ICO: &[u8] = include_bytes!("../../../assets/icons/documents.ico");
-const VIDEOS_ICO: &[u8] = include_bytes!("../../../assets/icons/videos.ico");
-const DESKTOP_ICO: &[u8] = include_bytes!("../../../assets/icons/desktop.ico");
-const DRIVE_ICO: &[u8] = include_bytes!("../../../assets/icons/drive.ico");
+// Full 16-icon multi-resolution (16..256px) 2D flat-vector Siberian Husky ICO pack.
+const ICONS: [(&str, &[u8]); 16] = [
+    ("recycle_empty.ico", include_bytes!("../../../assets/icons/recycle_empty.ico")),
+    ("recycle_full.ico", include_bytes!("../../../assets/icons/recycle_full.ico")),
+    ("this_pc.ico", include_bytes!("../../../assets/icons/this_pc.ico")),
+    ("user_profile.ico", include_bytes!("../../../assets/icons/user_profile.ico")),
+    ("network.ico", include_bytes!("../../../assets/icons/network.ico")),
+    ("settings.ico", include_bytes!("../../../assets/icons/settings.ico")),
+    ("local_disk.ico", include_bytes!("../../../assets/icons/local_disk.ico")),
+    ("drive.ico", include_bytes!("../../../assets/icons/drive.ico")),
+    ("husky_folder.ico", include_bytes!("../../../assets/icons/husky_folder.ico")),
+    ("downloads.ico", include_bytes!("../../../assets/icons/downloads.ico")),
+    ("pictures.ico", include_bytes!("../../../assets/icons/pictures.ico")),
+    ("music.ico", include_bytes!("../../../assets/icons/music.ico")),
+    ("documents.ico", include_bytes!("../../../assets/icons/documents.ico")),
+    ("videos.ico", include_bytes!("../../../assets/icons/videos.ico")),
+    ("desktop.ico", include_bytes!("../../../assets/icons/desktop.ico")),
+    ("zip_archive.ico", include_bytes!("../../../assets/icons/zip_archive.ico")),
+];
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct IconsBackup {
@@ -46,22 +56,8 @@ fn wide(s: &str) -> Vec<u16> {
 pub fn export_all(out_dir: &Path) -> Result<Vec<PathBuf>, String> {
     std::fs::create_dir_all(out_dir)
         .map_err(|e| format!("Failed to create {}: {e}", out_dir.display()))?;
-    let specs: [(&str, &[u8]); 12] = [
-        ("recycle_empty.ico", RECYCLE_EMPTY_ICO),
-        ("recycle_full.ico", RECYCLE_FULL_ICO),
-        ("this_pc.ico", THIS_PC_ICO),
-        ("husky_folder.ico", HUSKY_FOLDER_ICO),
-        ("user_profile.ico", USER_PROFILE_ICO),
-        ("downloads.ico", DOWNLOADS_ICO),
-        ("pictures.ico", PICTURES_ICO),
-        ("music.ico", MUSIC_ICO),
-        ("documents.ico", DOCUMENTS_ICO),
-        ("videos.ico", VIDEOS_ICO),
-        ("desktop.ico", DESKTOP_ICO),
-        ("drive.ico", DRIVE_ICO),
-    ];
-    let mut out = Vec::with_capacity(specs.len());
-    for (name, bytes) in specs {
+    let mut out = Vec::with_capacity(ICONS.len());
+    for (name, bytes) in ICONS {
         let p = out_dir.join(name);
         std::fs::write(&p, bytes).map_err(|e| format!("Failed to write {}: {e}", p.display()))?;
         out.push(p);
@@ -114,7 +110,7 @@ fn reg_write(subkey: &str, name: &str, value: Option<&str>) -> Result<(), String
             if value.is_none() {
                 return Ok(());
             }
-            return Err(format!("RegCreateKeyW failed for {subkey}: {st:?}"));
+            return Err(format!("RegCreateKeyW failed: {st:?}"));
         }
         let res = match value {
             Some(v) => {
@@ -124,7 +120,7 @@ fn reg_write(subkey: &str, name: &str, value: Option<&str>) -> Result<(), String
                 if wr == ERROR_SUCCESS {
                     Ok(())
                 } else {
-                    Err(format!("RegSetValueExW failed for {subkey}\\{name}: {wr:?}"))
+                    Err(format!("RegSetValueExW failed: {wr:?}"))
                 }
             }
             None => {
@@ -146,30 +142,49 @@ fn refresh_shell() {
 fn apply_icons() -> Result<(), String> {
     let dir = suite_root()?.join("icons");
     let bpath = backup_path("icons")?;
-    let targets = [
-        (RECYCLE_KEY, "", "recycle_empty.ico"),
-        (RECYCLE_KEY, "empty", "recycle_empty.ico"),
-        (RECYCLE_KEY, "full", "recycle_full.ico"),
-        (THIS_PC_KEY, "", "this_pc.ico"),
-        (USER_PROFILE_KEY, "", "user_profile.ico"),
+    let targets: [(&str, &str, &str, &str); 7] = [
+        ("Recycle(default)", RECYCLE_KEY, "", "recycle_empty.ico"),
+        ("Recycle(empty)", RECYCLE_KEY, "empty", "recycle_empty.ico"),
+        ("Recycle(full)", RECYCLE_KEY, "full", "recycle_full.ico"),
+        ("This PC", THIS_PC_KEY, "", "this_pc.ico"),
+        ("User Profile", USER_PROFILE_KEY, "", "user_profile.ico"),
+        ("Network", NETWORK_KEY, "", "network.ico"),
+        ("Control Panel", CONTROL_PANEL_KEY, "", "settings.ico"),
     ];
 
     if !bpath.exists() {
         let mut backup = IconsBackup::default();
-        for (subkey, name, _) in targets {
+        for (_, subkey, name, _) in targets {
             backup.entries.insert(format!("{subkey}|{name}"), reg_read(subkey, name));
         }
         write_backup_if_absent(&bpath, &backup)?;
     }
 
-    export_all(&dir)?;
-    for (subkey, name, file) in targets {
+    let exported = export_all(&dir)?.len();
+    let mut ok_count = 0usize;
+    let mut failed: Vec<String> = Vec::new();
+    for (label, subkey, name, file) in targets {
         let val = format!("{},0", dir.join(file).display());
-        reg_write(subkey, name, Some(&val))?;
+        match reg_write(subkey, name, Some(&val)) {
+            Ok(()) => ok_count += 1,
+            Err(e) => failed.push(format!("{label}: {e}")),
+        }
     }
     refresh_shell();
-    println!("APPLIED authentic Husky desktop icons -> {}", dir.display());
-    Ok(())
+    if failed.is_empty() {
+        println!(
+            "OK: {ok_count}/{} system icons applied (0 failed) · {exported}/16 ICOs exported",
+            targets.len()
+        );
+        Ok(())
+    } else {
+        Err(format!(
+            "PARTIAL: {ok_count}/{} applied ({} failed: {}) · {exported}/16 exported",
+            targets.len(),
+            failed.len(),
+            failed.join("; ")
+        ))
+    }
 }
 
 fn restore_icons() -> Result<(), String> {
@@ -179,15 +194,25 @@ fn restore_icons() -> Result<(), String> {
         return Ok(());
     }
     let backup: IconsBackup = read_backup(&bpath)?;
+    let total = backup.entries.len();
+    let mut ok_count = 0usize;
+    let mut failed: Vec<String> = Vec::new();
     for (k, prev) in &backup.entries {
         if let Some((subkey, name)) = k.split_once('|') {
-            reg_write(subkey, name, prev.as_deref())?;
+            match reg_write(subkey, name, prev.as_deref()) {
+                Ok(()) => ok_count += 1,
+                Err(e) => failed.push(format!("{name}: {e}")),
+            }
         }
     }
     refresh_shell();
-    remove_backup(&bpath)?;
-    println!("RESTORED desktop icons.");
-    Ok(())
+    if failed.is_empty() {
+        remove_backup(&bpath)?;
+        println!("OK: {ok_count}/{total} system icons restored (0 failed)");
+        Ok(())
+    } else {
+        Err(format!("PARTIAL RESTORE: {ok_count}/{total} restored ({} failed)", failed.len()))
+    }
 }
 
 fn print_status() -> Result<(), String> {
@@ -209,7 +234,7 @@ fn main() {
                 .find(|w| w[0] == "--out")
                 .map(|w| PathBuf::from(&w[1]))
                 .unwrap_or_else(|| PathBuf::from("husky-icons-export"));
-            export_all(&out).map(|v| println!("EXPORTED {} ICO files -> {}", v.len(), out.display()))
+            export_all(&out).map(|v| println!("EXPORTED {}/16 ICO files -> {}", v.len(), out.display()))
         }
         _ => Err(format!("Usage: husky-icons <apply|restore|status|export --out DIR> (got '{cmd}')")),
     };
@@ -228,10 +253,10 @@ mod tests {
         let dir = std::env::temp_dir().join("husky_icons_export_test");
         let _ = std::fs::remove_dir_all(&dir);
         let files = export_all(&dir).unwrap();
-        assert_eq!(files.len(), 12);
+        assert_eq!(files.len(), 16);
         for f in &files {
             let bytes = std::fs::read(f).unwrap();
-            assert_eq!(&bytes[0..4], &[0, 0, 1, 0]); // ICO magic
+            assert_eq!(&bytes[0..4], &[0, 0, 1, 0]);
             let count = u16::from_le_bytes([bytes[4], bytes[5]]);
             assert!(count >= 4, "expected multi-size ICO in {}, got {count}", f.display());
         }
