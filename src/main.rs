@@ -3,11 +3,14 @@
 mod audio;
 mod cursor;
 mod follower;
+mod hub;
+mod icons;
 mod math;
 mod pose;
 mod renderer;
 mod rig;
 mod settings;
+mod sounds;
 mod style;
 mod toy;
 mod win32;
@@ -34,6 +37,10 @@ fn main() {
             eprintln!("SELF-TEST FAILED: {e}");
             std::process::exit(1);
         }
+        return;
+    }
+    if !args.iter().any(|a| a == "--cursor") {
+        hub::run();
         return;
     }
 
@@ -115,14 +122,9 @@ fn main() {
         if let Some(cmd) = win32::take_command() {
             match cmd {
                 win32::CMD_SETTINGS => {
-                    // Single unified UI: launch sibling husky-hub.exe if present; fallback to built-in settings.
-                    let hub = std::env::current_exe()
-                        .ok()
-                        .and_then(|p| p.parent().map(|d| d.join("husky-hub.exe")));
-                    if let Some(hub_path) = hub.filter(|p| p.exists()) {
-                        let _ = std::process::Command::new(hub_path).spawn();
-                    } else {
-                        settings::open_or_focus(overlay.icon, &cfg, enabled);
+                    // Single unified exe: re-open ourselves with no args (opens the Hub UI).
+                    if let Ok(exe) = std::env::current_exe() {
+                        let _ = std::process::Command::new(exe).spawn();
                     }
                 }
                 win32::CMD_THROW_TOY => {

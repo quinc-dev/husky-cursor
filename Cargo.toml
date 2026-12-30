@@ -9,12 +9,17 @@ members = [
 resolver = "2"
 
 [package]
-name = "husky-cursor"
-version = "0.9.0"
+name = "husky-suite"
+version = "1.0.0"
 edition = "2021"
-description = "Lightweight native Windows 2.5D bone-rigged Siberian Husky Cursor overlay in Rust + Win32 + Direct3D 11"
+description = "Single portable Windows 10/11 suite: 2.5D Baby Husky cursor, procedural sounds, 16 flat-vector desktop icons, and unified hub"
+
+[[bin]]
+name = "HuskySuite"
+path = "src/main.rs"
 
 [dependencies]
+husky-tokens = { path = "crates/husky-tokens" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 windows = { version = "0.58", features = [
@@ -29,6 +34,7 @@ windows = { version = "0.58", features = [
     "Win32_Media_Audio",
     "Win32_Security",
     "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_UI_HiDpi",

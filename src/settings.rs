@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 use crate::renderer::{pcwstr, wide};
 use crate::style::{AppConfig, CursorStyle};
 use std::cell::RefCell;
