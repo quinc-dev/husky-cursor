@@ -10,7 +10,7 @@ resolver = "2"
 
 [package]
 name = "husky-suite"
-version = "1.0.1"
+version = "1.0.2"
 edition = "2021"
 description = "Single portable Windows 10/11 suite: 2.5D Baby Husky cursor, procedural sounds, 16 flat-vector desktop icons, and unified hub"
 

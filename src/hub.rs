@@ -11,10 +11,11 @@ use windows::Win32::Foundation::{CloseHandle, COLORREF, ERROR_SUCCESS, HINSTANCE
 use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE};
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, BitBlt, CreateCompatibleDC, CreateDIBSection, CreateFontW, DeleteDC, DeleteObject,
-    DrawTextW, EndPaint, InvalidateRect, SelectObject, SetBkMode, SetTextColor, BITMAPINFO,
-    BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, DT_CENTER, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE,
-    DT_VCENTER, HDC, HFONT, PAINTSTRUCT, SRCCOPY, TRANSPARENT,
+    DrawTextW, EndPaint, InvalidateRect, SelectObject, SetBkMode, SetTextColor,
+    BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, DT_CENTER, DT_LEFT, DT_NOPREFIX,
+    DT_SINGLELINE, DT_VCENTER, HDC, HFONT, PAINTSTRUCT, SRCCOPY, TRANSPARENT,
 };
+use windows::Win32::UI::HiDpi::GetDpiForSystem;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Registry::{
     RegCloseKey, RegCreateKeyW, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
@@ -234,6 +235,15 @@ fn row_rects(y: i32, h: i32, count: usize, gap: i32) -> Vec<[i32; 4]> {
 
 thread_local! {
     static HUB: RefCell<Option<HubState>> = const { RefCell::new(None) };
+    static DPI_SCALE: std::cell::Cell<f32> = const { std::cell::Cell::new(1.0) };
+}
+
+fn s(v: i32) -> i32 {
+    (v as f32 * DPI_SCALE.with(|d| d.get())).round() as i32
+}
+
+fn sf(v: f32) -> f32 {
+    v * DPI_SCALE.with(|d| d.get())
 }
 
 fn wide(s: &str) -> Vec<u16> {
@@ -480,16 +490,6 @@ fn fill_circle(buf: &mut [u8], w: i32, h: i32, cx: f32, cy: f32, rad: f32, col: 
     }
 }
 
-fn blit_icon(buf: &mut [u8], w: i32, h: i32, ox: i32, oy: i32) {
-    for y in 0..32 {
-        for x in 0..32 {
-            let si = ((y * 32 + x) * 4) as usize;
-            let col = (HUSKY_ICON_BGRA[si + 2], HUSKY_ICON_BGRA[si + 1], HUSKY_ICON_BGRA[si]);
-            blend_px(buf, w, h, ox + x, oy + y, col, HUSKY_ICON_BGRA[si + 3] as f32 / 255.0);
-        }
-    }
-}
-
 #[inline]
 const fn rgb(c: (u8, u8, u8)) -> COLORREF {
     COLORREF((c.0 as u32) | ((c.1 as u32) << 8) | ((c.2 as u32) << 16))
@@ -497,11 +497,12 @@ const fn rgb(c: (u8, u8, u8)) -> COLORREF {
 
 unsafe fn make_font(height: i32, weight: i32) -> HFONT {
     let face = wide("Segoe UI");
-    CreateFontW(height, 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, PCWSTR(face.as_ptr()))
+    CreateFontW(s(height), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, PCWSTR(face.as_ptr()))
 }
 
-unsafe fn render_into_dc(mem_dc: HDC, bits: *mut c_void, st: &HubState) {
-    let buf = std::slice::from_raw_parts_mut(bits as *mut u8, (CW * CH * 4) as usize);
+unsafe fn render_into_dc(mem_dc: HDC, bits: *mut c_void, st: &HubState, pw: i32, ph: i32) {
+    let scale = DPI_SCALE.with(|d| d.get());
+    let buf = std::slice::from_raw_parts_mut(bits as *mut u8, (pw * ph * 4) as usize);
     for px in buf.chunks_exact_mut(4) {
         px[0] = palette::OBSIDIAN.2;
         px[1] = palette::OBSIDIAN.1;
@@ -509,17 +510,30 @@ unsafe fn render_into_dc(mem_dc: HDC, bits: *mut c_void, st: &HubState) {
         px[3] = 255;
     }
 
-    blit_icon(buf, CW, CH, PAD, 20);
+    // Scale 32x32 header icon cleanly via nearest/bilinear lookup
+    let iw = s(32);
+    let ox = s(PAD);
+    let oy = s(20);
+    for dy in 0..iw {
+        let sy = ((dy as f32 / scale).floor() as usize).min(31);
+        for dx in 0..iw {
+            let sx = ((dx as f32 / scale).floor() as usize).min(31);
+            let si = (sy * 32 + sx) * 4;
+            let col = (HUSKY_ICON_BGRA[si + 2], HUSKY_ICON_BGRA[si + 1], HUSKY_ICON_BGRA[si]);
+            blend_px(buf, pw, ph, ox + dx, oy + dy, col, HUSKY_ICON_BGRA[si + 3] as f32 / 255.0);
+        }
+    }
     for y in [70, 224, 520] {
-        for x in PAD..(CW - PAD) {
-            blend_px(buf, CW, CH, x, y, palette::HAIRLINE, 1.0);
+        let py = s(y);
+        for x in s(PAD)..s(CW - PAD) {
+            blend_px(buf, pw, ph, x, py, palette::HAIRLINE, 1.0);
         }
     }
 
     let row_active = [true, st.sounds_on, st.icons_on];
     for (idx, y) in [100, 148, 196].iter().enumerate() {
         let dot = if row_active[idx] { palette::OK_GREEN } else { (78, 88, 104) };
-        fill_circle(buf, CW, CH, PAD as f32 + 5.0, *y as f32, 3.6, dot);
+        fill_circle(buf, pw, ph, sf(PAD as f32 + 5.0), sf(*y as f32), sf(3.6), dot);
     }
 
     for (i, b) in st.buttons.iter().enumerate() {
@@ -531,10 +545,11 @@ unsafe fn render_into_dc(mem_dc: HDC, bits: *mut c_void, st: &HubState) {
                 if hv { ((34, 40, 50), (66, 76, 94)) } else { (palette::SURFACE, palette::HAIRLINE) }
             }
         };
-        fill_round_rect(buf, CW, CH, b.rect, 6.0, fill, border);
+        let sr = [s(b.rect[0]), s(b.rect[1]), s(b.rect[2]), s(b.rect[3])];
+        fill_round_rect(buf, pw, ph, sr, sf(6.0), fill, border);
         if b.kind == BtnKind::Toggle {
             let dot = if b.active { palette::ICE_BLUE } else { (78, 88, 104) };
-            fill_circle(buf, CW, CH, b.rect[0] as f32 + 15.0, b.rect[1] as f32 + b.rect[3] as f32 * 0.5, 3.6, dot);
+            fill_circle(buf, pw, ph, sf(b.rect[0] as f32 + 15.0), sf(b.rect[1] as f32 + b.rect[3] as f32 * 0.5), sf(3.6), dot);
         }
     }
 
@@ -549,20 +564,20 @@ unsafe fn render_into_dc(mem_dc: HDC, bits: *mut c_void, st: &HubState) {
 
     SelectObject(mem_dc, f_title);
     SetTextColor(mem_dc, rgb(palette::SNOW));
-    let mut r = RECT { left: PAD + 44, top: 18, right: CW - PAD, bottom: 40 };
+    let mut r = RECT { left: s(PAD + 44), top: s(18), right: s(CW - PAD), bottom: s(40) };
     let mut t = wide("Husky Windows Suite");
     DrawTextW(mem_dc, &mut t, &mut r, fl);
 
     SelectObject(mem_dc, f_sub);
     SetTextColor(mem_dc, rgb(palette::MUTED));
-    let mut r = RECT { left: PAD + 44, top: 39, right: CW - PAD, bottom: 56 };
+    let mut r = RECT { left: s(PAD + 44), top: s(39), right: s(CW - PAD), bottom: s(56) };
     let mut t = wide(&format!("v{APP_VERSION} · single portable exe"));
     DrawTextW(mem_dc, &mut t, &mut r, fl);
 
     SelectObject(mem_dc, f_row);
     SetTextColor(mem_dc, rgb(palette::SNOW));
     for (title, y) in [("Husky Cursor", 86), ("Sound Scheme", 134), ("Desktop Icons", 182)] {
-        let mut r = RECT { left: PAD + 16, top: y, right: CW - PAD - 220, bottom: y + 28 };
+        let mut r = RECT { left: s(PAD + 16), top: s(y), right: s(CW - PAD - 220), bottom: s(y + 28) };
         let mut w = wide(title);
         DrawTextW(mem_dc, &mut w, &mut r, fl);
     }
@@ -570,7 +585,7 @@ unsafe fn render_into_dc(mem_dc: HDC, bits: *mut c_void, st: &HubState) {
     SelectObject(mem_dc, f_sec);
     SetTextColor(mem_dc, rgb(palette::MUTED));
     for (label, y) in [("OUTFIT", 236), ("POINTER TOY", 298), ("SIZE, FPS & BEHAVIOR", 360)] {
-        let mut r = RECT { left: PAD, top: y, right: CW - PAD, bottom: y + 16 };
+        let mut r = RECT { left: s(PAD), top: s(y), right: s(CW - PAD), bottom: s(y + 16) };
         let mut w = wide(label);
         DrawTextW(mem_dc, &mut w, &mut r, fl);
     }
@@ -585,14 +600,14 @@ unsafe fn render_into_dc(mem_dc: HDC, bits: *mut c_void, st: &HubState) {
         };
         SetTextColor(mem_dc, rgb(col));
         let lp = if b.kind == BtnKind::Toggle { 14 } else { 0 };
-        let mut r = RECT { left: x + lp, top: y, right: x + w, bottom: y + h };
+        let mut r = RECT { left: s(x + lp), top: s(y), right: s(x + w), bottom: s(y + h) };
         let mut txt = wide(b.label);
         DrawTextW(mem_dc, &mut txt, &mut r, fc);
     }
 
     SelectObject(mem_dc, f_sub);
     SetTextColor(mem_dc, rgb(palette::MUTED));
-    let mut r = RECT { left: PAD, top: 588, right: CW - PAD, bottom: 610 };
+    let mut r = RECT { left: s(PAD), top: s(588), right: s(CW - PAD), bottom: s(610) };
     let mut txt = wide(&st.status_line);
     DrawTextW(mem_dc, &mut txt, &mut r, fl);
 
@@ -606,14 +621,16 @@ unsafe fn render_into_dc(mem_dc: HDC, bits: *mut c_void, st: &HubState) {
 unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_PAINT => {
+            let pw = s(CW);
+            let ph = s(CH);
             let mut ps = PAINTSTRUCT::default();
             let hdc = BeginPaint(hwnd, &mut ps);
             let mem_dc = CreateCompatibleDC(hdc);
             let bi = BITMAPINFO {
                 bmiHeader: BITMAPINFOHEADER {
                     biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                    biWidth: CW,
-                    biHeight: -CH,
+                    biWidth: pw,
+                    biHeight: -ph,
                     biPlanes: 1,
                     biBitCount: 32,
                     biCompression: BI_RGB.0,
@@ -626,10 +643,10 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
                 let old = SelectObject(mem_dc, dib);
                 HUB.with(|h| {
                     if let Some(st) = h.borrow().as_ref() {
-                        render_into_dc(mem_dc, bits, st);
+                        render_into_dc(mem_dc, bits, st, pw, ph);
                     }
                 });
-                let _ = BitBlt(hdc, 0, 0, CW, CH, mem_dc, 0, 0, SRCCOPY);
+                let _ = BitBlt(hdc, 0, 0, pw, ph, mem_dc, 0, 0, SRCCOPY);
                 SelectObject(mem_dc, old);
                 let _ = DeleteObject(dib);
             }
@@ -638,8 +655,9 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
             LRESULT(0)
         }
         WM_MOUSEMOVE => {
-            let x = (lp.0 & 0xFFFF) as i16 as i32;
-            let y = ((lp.0 >> 16) & 0xFFFF) as i16 as i32;
+            let inv = 1.0 / DPI_SCALE.with(|d| d.get());
+            let x = (((lp.0 & 0xFFFF) as i16 as f32) * inv) as i32;
+            let y = ((((lp.0 >> 16) & 0xFFFF) as i16 as f32) * inv) as i32;
             let changed = HUB.with(|h| {
                 let mut g = h.borrow_mut();
                 if let Some(st) = g.as_mut() {
@@ -660,8 +678,9 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
             LRESULT(0)
         }
         WM_LBUTTONDOWN => {
-            let x = (lp.0 & 0xFFFF) as i16 as i32;
-            let y = ((lp.0 >> 16) & 0xFFFF) as i16 as i32;
+            let inv = 1.0 / DPI_SCALE.with(|d| d.get());
+            let x = (((lp.0 & 0xFFFF) as i16 as f32) * inv) as i32;
+            let y = ((((lp.0 >> 16) & 0xFFFF) as i16 as f32) * inv) as i32;
             HUB.with(|h| {
                 let mut g = h.borrow_mut();
                 if let Some(st) = g.as_mut() {
@@ -685,6 +704,8 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
 }
 
 pub fn run() {
+    let dpi_scale = unsafe { (GetDpiForSystem() as f32 / 96.0).clamp(1.0, 2.5) };
+    DPI_SCALE.with(|d| d.set(dpi_scale));
     HUB.with(|h| *h.borrow_mut() = Some(HubState::new()));
     unsafe {
         let hinst: HINSTANCE = GetModuleHandleW(None).unwrap().into();
@@ -697,7 +718,7 @@ pub fn run() {
         };
         let _ = RegisterClassW(&wc);
         let style = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-        let mut wr = RECT { left: 0, top: 0, right: CW, bottom: CH };
+        let mut wr = RECT { left: 0, top: 0, right: s(CW), bottom: s(CH) };
         let _ = AdjustWindowRectEx(&mut wr, style, false, Default::default());
         let title = wide("Husky Windows Suite");
         let hwnd = CreateWindowExW(
