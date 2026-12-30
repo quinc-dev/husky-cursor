@@ -1,58 +1,120 @@
 use crate::renderer::{pcwstr, wide, Surface};
-use crate::style::{CursorStyle, Style};
+use crate::style::CursorStyle;
 use std::cell::RefCell;
+use std::ffi::c_void;
 use std::mem::size_of;
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, SIZE, WPARAM};
-use windows::Win32::Graphics::Gdi::{MonitorFromPoint, BLENDFUNCTION, MONITOR_DEFAULTTONEAREST};
+use windows::Win32::Graphics::Gdi::{
+    CreateBitmap, CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, MonitorFromPoint,
+    BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION, DIB_RGB_COLORS, HBITMAP, HDC,
+    MONITOR_DEFAULTTONEAREST,
+};
+use windows::Win32::Media::{timeBeginPeriod, timeEndPeriod};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
-use windows::Win32::UI::Input::{
-    GetRawInputData, RegisterRawInputDevices, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE,
-    RAWINPUTHEADER, RIDEV_INPUTSINK, RID_INPUT, RIM_TYPEMOUSE,
-};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetLastInputInfo, RegisterHotKey, UnregisterHotKey, LASTINPUTINFO,
     MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
+};
+use windows::Win32::UI::Input::{
+    GetRawInputData, RegisterRawInputDevices, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE,
+    RAWINPUTHEADER, RIDEV_INPUTSINK, RID_INPUT, RIM_TYPEMOUSE,
 };
 use windows::Win32::UI::Shell::{
     SHQueryUserNotificationState, ShellExecuteW, Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE,
     NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW, QUNS_RUNNING_D3D_FULL_SCREEN,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow,
-    DispatchMessageW, GetCursorInfo, GetCursorPos, GetSystemMetrics, LoadCursorW, LoadIconW,
-    PeekMessageW, PostQuitMessage, RegisterClassW, SetForegroundWindow, SetWindowPos,
-    ShowWindow, TrackPopupMenu, TranslateMessage, UpdateLayeredWindow,
-    CURSORINFO, CW_USEDEFAULT, HMENU, HWND_MESSAGE, HWND_TOPMOST, IDC_ARROW, IDI_APPLICATION,
-    MF_CHECKED, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, MSG, PM_REMOVE, SM_SWAPBUTTON,
+    AppendMenuW, CreateIconIndirect, CreatePopupMenu, CreateWindowExW, DefWindowProcW,
+    DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, GetCursorInfo, GetCursorPos,
+    GetSystemMetrics, LoadCursorW, LoadIconW, PeekMessageW, PostQuitMessage, RegisterClassW,
+    SetForegroundWindow, SetWindowPos, ShowWindow, TrackPopupMenu, TranslateMessage,
+    UpdateLayeredWindow, CURSORINFO, CW_USEDEFAULT, HICON, HMENU, HWND_MESSAGE, HWND_TOPMOST,
+    ICONINFO, IDC_ARROW, IDI_APPLICATION, MF_SEPARATOR, MF_STRING, MSG, PM_REMOVE, SM_SWAPBUTTON,
     SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE,
     TPM_BOTTOMALIGN, TPM_LEFTALIGN, ULW_ALPHA, WM_APP, WM_COMMAND, WM_DESTROY, WM_HOTKEY,
-    WM_INPUT, WM_RBUTTONUP, WM_LBUTTONDBLCLK, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WM_INPUT, WM_LBUTTONDBLCLK, WM_RBUTTONUP, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
     WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
+
+const HUSKY_ICON_BGRA: &[u8] = include_bytes!("../assets/husky_32.bgra");
+
+/// Enables Windows 1ms multimedia timer resolution so 60/90/120 FPS sleep stays rock-solid.
+pub struct TimerGuard;
+impl TimerGuard {
+    pub fn new() -> Self {
+        unsafe {
+            let _ = timeBeginPeriod(1);
+        }
+        Self
+    }
+}
+impl Drop for TimerGuard {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = timeEndPeriod(1);
+        }
+    }
+}
+
+/// Builds the custom grumpy Husky HICON from embedded 32x32 BGRA bytes.
+pub fn load_custom_icon() -> HICON {
+    unsafe {
+        let dc: HDC = CreateCompatibleDC(HDC::default());
+        if !dc.is_invalid() {
+            let bi = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: 32,
+                    biHeight: -32,
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    biCompression: BI_RGB.0,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let mut bits: *mut c_void = std::ptr::null_mut();
+            if let Ok(color_bmp) = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &mut bits, None, 0) {
+                std::ptr::copy_nonoverlapping(
+                    HUSKY_ICON_BGRA.as_ptr(),
+                    bits as *mut u8,
+                    HUSKY_ICON_BGRA.len().min(32 * 32 * 4),
+                );
+                let mask = [0u8; 32 * 4];
+                let mask_bmp: HBITMAP =
+                    CreateBitmap(32, 32, 1, 1, Some(mask.as_ptr() as *const c_void));
+                let info = ICONINFO {
+                    fIcon: true.into(),
+                    xHotspot: 0,
+                    yHotspot: 0,
+                    hbmMask: mask_bmp,
+                    hbmColor: color_bmp,
+                };
+                let icon = CreateIconIndirect(&info).ok();
+                let _ = DeleteObject(color_bmp);
+                let _ = DeleteObject(mask_bmp);
+                let _ = DeleteDC(dc);
+                if let Some(h) = icon {
+                    return h;
+                }
+            } else {
+                let _ = DeleteDC(dc);
+            }
+        }
+        LoadIconW(None, IDI_APPLICATION).unwrap_or_default()
+    }
+}
 
 pub const HOTKEY_TOGGLE_ID: i32 = 1;
 pub const WM_TRAY_ICON: u32 = WM_APP + 1;
 
+pub const CMD_SETTINGS: usize = 1000;
 pub const CMD_TOGGLE: usize = 1001;
 pub const CMD_RELOAD_CONFIG: usize = 1002;
 pub const CMD_OPEN_CONFIG: usize = 1003;
 pub const CMD_QUIT: usize = 1004;
-pub const CMD_PRESET_BASE: usize = 2000;
-pub const CMD_CURSOR_BASE: usize = 2100;
-pub const CMD_SIZE_BASE: usize = 2200;
-pub const CMD_STATE_DIZZY: usize = 2301;
-pub const CMD_STATE_PURR: usize = 2302;
-pub const CMD_STATE_SLEEP: usize = 2303;
-pub const CMD_STATE_STRETCH: usize = 2304;
-
-pub const SIZE_OPTIONS: [(&str, f64); 4] = [
-    ("Tiny (45%)", 45.0),
-    ("Baby / Normal (58%)", 58.0),
-    ("Medium (75%)", 75.0),
-    ("Adult / Large (92%)", 92.0),
-];
 
 #[derive(Default, Clone, Copy, Debug)]
 pub struct InputAccumulator {
@@ -144,7 +206,6 @@ pub fn is_cursor_busy() -> bool {
             ..Default::default()
         };
         if GetCursorInfo(&mut ci).is_ok() {
-            // Heuristic: busy/app-starting cursors differ from standard IDC_ARROW.
             let std_arrow = LoadCursorW(None, IDC_ARROW).ok();
             ci.flags.0 != 0 && std_arrow.map_or(false, |a| ci.hCursor != a)
         } else {
@@ -179,7 +240,14 @@ pub fn open_path_in_shell(path: &std::path::Path) {
     let w = wide(&path.to_string_lossy());
     let verb = wide("open");
     unsafe {
-        ShellExecuteW(None, pcwstr(&verb), pcwstr(&w), None, None, windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL);
+        ShellExecuteW(
+            None,
+            pcwstr(&verb),
+            pcwstr(&w),
+            None,
+            None,
+            windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL,
+        );
     }
 }
 
@@ -197,6 +265,7 @@ pub fn pump_messages() {
 pub struct OverlayWindow {
     pub hwnd: HWND,
     pub host_hwnd: HWND,
+    pub icon: HICON,
     nid: NOTIFYICONDATAW,
 }
 
@@ -206,7 +275,7 @@ impl OverlayWindow {
             let hinst: HINSTANCE = GetModuleHandleW(None)
                 .map_err(|e| format!("GetModuleHandleW failed: {e}"))?
                 .into();
-            let class_name = wide("CatCursorWinOverlay");
+            let class_name = wide("HuskyCursorWinOverlay");
             let wc = WNDCLASSW {
                 lpfnWndProc: Some(wnd_proc),
                 hInstance: hinst,
@@ -215,7 +284,7 @@ impl OverlayWindow {
             };
             let _ = RegisterClassW(&wc);
 
-            let title = wide("Cat Cursor Overlay");
+            let title = wide("Husky Cursor Overlay");
             let hwnd = CreateWindowExW(
                 WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
                 pcwstr(&class_name),
@@ -224,7 +293,7 @@ impl OverlayWindow {
                 CW_USEDEFAULT,
                 CW_USEDEFAULT,
                 240,
-                220,
+                230,
                 None,
                 None,
                 hinst,
@@ -232,8 +301,7 @@ impl OverlayWindow {
             )
             .map_err(|e| format!("CreateWindowExW overlay failed: {e}"))?;
 
-            // Message-only host window for Raw Input (mouse only) + tray icon + hotkey.
-            let host_title = wide("Cat Cursor Host");
+            let host_title = wide("Husky Cursor Host");
             let host_hwnd = CreateWindowExW(
                 Default::default(),
                 pcwstr(&class_name),
@@ -252,7 +320,7 @@ impl OverlayWindow {
 
             let rid = [RAWINPUTDEVICE {
                 usUsagePage: 0x01,
-                usUsage: 0x02, // Generic Desktop Mouse ONLY (no keyboard access)
+                usUsage: 0x02,
                 dwFlags: RIDEV_INPUTSINK,
                 hwndTarget: host_hwnd,
             }];
@@ -264,23 +332,24 @@ impl OverlayWindow {
                 b'C' as u32,
             );
 
+            let icon = load_custom_icon();
             let mut nid = NOTIFYICONDATAW {
                 cbSize: size_of::<NOTIFYICONDATAW>() as u32,
                 hWnd: host_hwnd,
                 uID: 1,
                 uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP,
                 uCallbackMessage: WM_TRAY_ICON,
-                hIcon: LoadIconW(None, IDI_APPLICATION).unwrap_or_default(),
+                hIcon: icon,
                 ..Default::default()
             };
-            let tip = "Cat Cursor (Ctrl+Alt+Shift+C)";
+            let tip = "Husky Cursor (Double-click: Settings)";
             for (i, ch) in tip.encode_utf16().take(nid.szTip.len() - 1).enumerate() {
                 nid.szTip[i] = ch;
             }
             let _ = Shell_NotifyIconW(NIM_ADD, &nid);
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
 
-            Ok(Self { hwnd, host_hwnd, nid })
+            Ok(Self { hwnd, host_hwnd, icon, nid })
         }
     }
 
@@ -289,10 +358,10 @@ impl OverlayWindow {
         let zero = POINT { x: 0, y: 0 };
         let size = SIZE { cx: surface.w, cy: surface.h };
         let blend = BLENDFUNCTION {
-            BlendOp: 0, // AC_SRC_OVER
+            BlendOp: 0,
             BlendFlags: 0,
             SourceConstantAlpha: (alpha.clamp(0.0, 1.0) * 255.0).round() as u8,
-            AlphaFormat: 1, // AC_SRC_ALPHA
+            AlphaFormat: 1,
         };
         unsafe {
             let _ = UpdateLayeredWindow(
@@ -335,6 +404,7 @@ impl Drop for OverlayWindow {
         unsafe {
             let _ = Shell_NotifyIconW(NIM_DELETE, &self.nid);
             let _ = UnregisterHotKey(self.host_hwnd, HOTKEY_TOGGLE_ID);
+            let _ = DestroyIcon(self.icon);
             let _ = DestroyWindow(self.host_hwnd);
             let _ = DestroyWindow(self.hwnd);
         }
@@ -346,51 +416,14 @@ unsafe fn show_tray_menu(hwnd: HWND) {
         Ok(m) => m,
         Err(_) => return,
     };
-    let (active, active_cursor, active_size, visible) = STATE.with(|s| {
-        let st = s.borrow();
-        (st.active_preset.clone(), st.active_cursor.unwrap_or(CursorStyle::Bone), st.active_size, st.visible)
-    });
-
-    let toggle_label = if visible { "Hide Husky  (Ctrl+Alt+Shift+C)" } else { "Show Husky  (Ctrl+Alt+Shift+C)" };
+    let visible = STATE.with(|s| s.borrow().visible);
+    let _ = AppendMenuW(menu, MF_STRING, CMD_SETTINGS, pcwstr(&wide("Settings...")));
+    let toggle_label = if visible {
+        "Hide Husky  (Ctrl+Alt+Shift+C)"
+    } else {
+        "Show Husky  (Ctrl+Alt+Shift+C)"
+    };
     let _ = AppendMenuW(menu, MF_STRING, CMD_TOGGLE, pcwstr(&wide(toggle_label)));
-    let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
-
-    // Husky Forms (Baby vs Adult)
-    for (i, preset) in Style::builtins().into_iter().enumerate() {
-        let flags = if preset.id.eq_ignore_ascii_case(&active) {
-            MF_STRING | MF_CHECKED
-        } else {
-            MF_STRING | MF_UNCHECKED
-        };
-        let _ = AppendMenuW(menu, flags, CMD_PRESET_BASE + i, pcwstr(&wide(&preset.name)));
-    }
-
-    let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
-    // Custom Cursor Pointer submenu
-    if let Ok(cur_menu) = CreatePopupMenu() {
-        for (i, &(cs, label)) in CursorStyle::all().iter().enumerate() {
-            let flags = if cs == active_cursor { MF_STRING | MF_CHECKED } else { MF_STRING | MF_UNCHECKED };
-            let _ = AppendMenuW(cur_menu, flags, CMD_CURSOR_BASE + i, pcwstr(&wide(label)));
-        }
-        let _ = AppendMenuW(menu, MF_STRING | windows::Win32::UI::WindowsAndMessaging::MF_POPUP, cur_menu.0 as usize, pcwstr(&wide("Pointer Toy")));
-    }
-    // Size submenu
-    if let Ok(size_menu) = CreatePopupMenu() {
-        for (i, &(label, val)) in SIZE_OPTIONS.iter().enumerate() {
-            let flags = if (active_size - val).abs() < 3.0 { MF_STRING | MF_CHECKED } else { MF_STRING | MF_UNCHECKED };
-            let _ = AppendMenuW(size_menu, flags, CMD_SIZE_BASE + i, pcwstr(&wide(label)));
-        }
-        let _ = AppendMenuW(menu, MF_STRING | windows::Win32::UI::WindowsAndMessaging::MF_POPUP, size_menu.0 as usize, pcwstr(&wide("Size")));
-    }
-    // State preview submenu
-    if let Ok(st_menu) = CreatePopupMenu() {
-        let _ = AppendMenuW(st_menu, MF_STRING, CMD_STATE_DIZZY, pcwstr(&wide("Dizzy (Stars)")));
-        let _ = AppendMenuW(st_menu, MF_STRING, CMD_STATE_PURR, pcwstr(&wide("Happy (Hearts)")));
-        let _ = AppendMenuW(st_menu, MF_STRING, CMD_STATE_SLEEP, pcwstr(&wide("Sleep (Zzz)")));
-        let _ = AppendMenuW(st_menu, MF_STRING, CMD_STATE_STRETCH, pcwstr(&wide("Stretch")));
-        let _ = AppendMenuW(menu, MF_STRING | windows::Win32::UI::WindowsAndMessaging::MF_POPUP, st_menu.0 as usize, pcwstr(&wide("Test Reaction")));
-    }
-
     let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
     let _ = AppendMenuW(menu, MF_STRING, CMD_RELOAD_CONFIG, pcwstr(&wide("Reload config.json")));
     let _ = AppendMenuW(menu, MF_STRING, CMD_OPEN_CONFIG, pcwstr(&wide("Open config folder")));
@@ -452,7 +485,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             if ev == WM_RBUTTONUP {
                 show_tray_menu(hwnd);
             } else if ev == WM_LBUTTONDBLCLK {
-                STATE.with(|s| s.borrow_mut().pending_cmd = Some(CMD_TOGGLE));
+                STATE.with(|s| s.borrow_mut().pending_cmd = Some(CMD_SETTINGS));
             }
             LRESULT(0)
         }

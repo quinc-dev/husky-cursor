@@ -6,6 +6,7 @@ mod math;
 mod pose;
 mod renderer;
 mod rig;
+mod settings;
 mod style;
 mod win32;
 
@@ -15,6 +16,7 @@ use math::P2;
 use pose::Act;
 use renderer::{pcwstr, wide, Renderer, Surface};
 use rig::{Rig, CANVAS_H, CANVAS_W, ORIGIN_X, ORIGIN_Y};
+use settings::SettingsEvent;
 use style::{AppConfig, CursorStyle, Style};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -31,17 +33,20 @@ fn main() {
         return;
     }
 
-    // Prevent duplicate tray icons.
-    let mutex_name = wide("Local\\CatCursorWinSingleInstance");
+    let mutex_name = wide("Local\\HuskyCursorWinSingleInstance");
     let _mutex = unsafe { CreateMutexW(None, false, pcwstr(&mutex_name)) };
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
         return;
     }
 
+    // Unlock 1ms Windows sleep resolution -> rock-solid 60 / 90 / 120 FPS!
+    let _timer_guard = win32::TimerGuard::new();
+
     let mut cfg = AppConfig::load_or_create();
     let mut style = cfg.active_style();
     let mut enabled = true;
     win32::set_tray_state(&cfg.preset, cfg.cursor_style, cfg.size, enabled);
+    settings::sync_state(&cfg, enabled);
 
     let mut cursor_mgr = CursorManager::new();
     cursor_mgr.apply(cfg.cursor_style, enabled);
@@ -82,24 +87,28 @@ fn main() {
     let mut typing = false;
     let mut busy = false;
     let mut fade = 1.0f64;
+    let mut quit = false;
 
-    loop {
+    while !quit {
         let frame_start = Instant::now();
         win32::pump_messages();
 
         if let Some(cmd) = win32::take_command() {
             match cmd {
+                win32::CMD_SETTINGS => settings::open_or_focus(overlay.icon, &cfg, enabled),
                 win32::CMD_TOGGLE => {
                     enabled = !enabled;
                     overlay.set_visible(enabled && !away);
                     cursor_mgr.apply(cfg.cursor_style, enabled && !away);
                     win32::set_tray_state(&cfg.preset, cfg.cursor_style, cfg.size, enabled);
+                    settings::sync_state(&cfg, enabled);
                 }
                 win32::CMD_RELOAD_CONFIG => {
                     cfg = AppConfig::load_or_create();
                     style = cfg.active_style();
                     cursor_mgr.apply(cfg.cursor_style, enabled && !away);
                     win32::set_tray_state(&cfg.preset, cfg.cursor_style, cfg.size, enabled);
+                    settings::sync_state(&cfg, enabled);
                 }
                 win32::CMD_OPEN_CONFIG => {
                     let path = AppConfig::config_path();
@@ -108,40 +117,64 @@ fn main() {
                         win32::open_path_in_shell(parent);
                     }
                 }
-                win32::CMD_STATE_DIZZY => follower.trigger_state(Act::Fall),
-                win32::CMD_STATE_PURR => follower.trigger_state(Act::Purr),
-                win32::CMD_STATE_SLEEP => follower.trigger_state(Act::Sleep),
-                win32::CMD_STATE_STRETCH => follower.trigger_state(Act::Stretch),
-                win32::CMD_QUIT => break,
-                id if id >= win32::CMD_SIZE_BASE && id < win32::CMD_STATE_DIZZY => {
-                    let idx = id - win32::CMD_SIZE_BASE;
-                    if let Some(&(_, val)) = win32::SIZE_OPTIONS.get(idx) {
-                        cfg.size = val;
-                        let _ = cfg.save();
-                        win32::set_tray_state(&cfg.preset, cfg.cursor_style, cfg.size, enabled);
-                    }
-                }
-                id if id >= win32::CMD_CURSOR_BASE && id < win32::CMD_SIZE_BASE => {
-                    let idx = id - win32::CMD_CURSOR_BASE;
-                    if let Some(&(cs, _)) = CursorStyle::all().get(idx) {
-                        cfg.cursor_style = cs;
-                        cursor_mgr.apply(cs, enabled && !away);
-                        let _ = cfg.save();
-                        win32::set_tray_state(&cfg.preset, cfg.cursor_style, cfg.size, enabled);
-                    }
-                }
-                id if id >= win32::CMD_PRESET_BASE && id < win32::CMD_CURSOR_BASE => {
-                    let idx = id - win32::CMD_PRESET_BASE;
-                    if let Some(chosen) = Style::builtins().get(idx) {
-                        cfg.preset = chosen.id.clone();
-                        cfg.custom_style = None;
-                        style = chosen.clone();
-                        let _ = cfg.save();
-                        win32::set_tray_state(&cfg.preset, cfg.cursor_style, cfg.size, enabled);
-                    }
-                }
+                win32::CMD_QUIT => quit = true,
                 _ => {}
             }
+        }
+
+        for ev in settings::drain_events() {
+            match ev {
+                SettingsEvent::Preset(id) => {
+                    cfg.preset = id.into();
+                    cfg.custom_style = None;
+                    style = Style::by_id(id);
+                    let _ = cfg.save();
+                }
+                SettingsEvent::Cursor(cs) => {
+                    cfg.cursor_style = cs;
+                    cursor_mgr.apply(cs, enabled && !away);
+                    let _ = cfg.save();
+                }
+                SettingsEvent::Size(val) => {
+                    cfg.size = val;
+                    let _ = cfg.save();
+                }
+                SettingsEvent::Fps(val) => {
+                    cfg.active_fps = val;
+                    let _ = cfg.save();
+                }
+                SettingsEvent::ToggleSleep => {
+                    cfg.allow_sleep = !cfg.allow_sleep;
+                    let _ = cfg.save();
+                }
+                SettingsEvent::ToggleHideTyping => {
+                    cfg.hide_while_typing = !cfg.hide_while_typing;
+                    let _ = cfg.save();
+                }
+                SettingsEvent::TestDizzy => follower.trigger_state(Act::Fall),
+                SettingsEvent::TestPurr => follower.trigger_state(Act::Purr),
+                SettingsEvent::TestSleep => follower.trigger_state(Act::Sleep),
+                SettingsEvent::TestStretch => follower.trigger_state(Act::Stretch),
+                SettingsEvent::OpenConfig => {
+                    let path = AppConfig::config_path();
+                    if let Some(parent) = path.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                        win32::open_path_in_shell(parent);
+                    }
+                }
+                SettingsEvent::ToggleVisible => {
+                    enabled = !enabled;
+                    overlay.set_visible(enabled && !away);
+                    cursor_mgr.apply(cfg.cursor_style, enabled && !away);
+                }
+                SettingsEvent::Quit => quit = true,
+            }
+            win32::set_tray_state(&cfg.preset, cfg.cursor_style, cfg.size, enabled);
+            settings::sync_state(&cfg, enabled);
+        }
+
+        if quit {
+            break;
         }
 
         let dt = last_tick.elapsed().as_secs_f64().clamp(0.001, 0.05);
@@ -243,6 +276,7 @@ fn main() {
             overlay.set_visible(false);
         }
 
+        // High-precision hybrid pacing (1ms timer + sub-ms spin tail) -> locked 60/90/120 FPS!
         let target_fps = if !enabled || away {
             4
         } else if follower.is_resting() {
@@ -253,11 +287,17 @@ fn main() {
         let frame_budget = Duration::from_secs_f64(1.0 / target_fps as f64);
         let spent = frame_start.elapsed();
         if spent < frame_budget {
-            std::thread::sleep(frame_budget - spent);
+            let rem = frame_budget - spent;
+            if rem > Duration::from_micros(2200) {
+                std::thread::sleep(rem - Duration::from_micros(1500));
+            }
+            while frame_start.elapsed() < frame_budget {
+                std::hint::spin_loop();
+            }
         }
     }
 
-    // Explicitly restore OS cursor before exiting.
+    settings::close_window();
     drop(cursor_mgr);
 }
 
@@ -307,7 +347,6 @@ fn run_self_test() -> Result<(), String> {
         }
     }
 
-    // Verify all procedural pointer shapes render non-empty pixels.
     for &(cs, name) in CursorStyle::all() {
         if cs == CursorStyle::Default {
             continue;
@@ -330,16 +369,13 @@ mod tests {
         let mut f = Follower::default();
         f.sleep_after_sec = 10.0;
         f.jump(P2::new(0.0, 0.0));
-
         for _ in 0..10 {
             f.step(0.016, MouseSample { p: P2::new(500.0, 0.0), ..Default::default() });
         }
         assert!(matches!(f.anim.act, Act::Walk | Act::Run));
-
         f.step(0.016, MouseSample { p: P2::new(500.0, 0.0), left: true, left_clicks: 1, ..Default::default() });
         assert_eq!(f.anim.act, Act::LeftPaw);
         assert_eq!(f.fx_state().0, 4);
-
         for _ in 0..900 {
             f.step(0.016, MouseSample { p: P2::new(500.0, 0.0), ..Default::default() });
         }

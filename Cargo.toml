@@ -1,6 +1,6 @@
 [package]
 name = "cat-cursor-win"
-version = "0.1.0"
+version = "0.6.0"
 edition = "2021"
 description = "Lightweight native Windows 2.5D bone-rigged Cat Cursor overlay in Rust + Win32 + Direct3D 11"
 
@@ -12,6 +12,7 @@ windows = { version = "0.58", features = [
     "Win32_Graphics_Direct3D",
     "Win32_Graphics_Direct3D11",
     "Win32_Graphics_Direct3D_Fxc",
+    "Win32_Graphics_Dwm",
     "Win32_Graphics_Dxgi_Common",
     "Win32_Graphics_Gdi",
     "Win32_Media",

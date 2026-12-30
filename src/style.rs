@@ -197,8 +197,8 @@ impl Default for AppConfig {
             sleep_after_sec: 35.0,
             hide_while_typing: true,
             custom_style: None,
-            active_fps: 60,
-            idle_fps: 12,
+            active_fps: 90,
+            idle_fps: 15,
         }
     }
 }
