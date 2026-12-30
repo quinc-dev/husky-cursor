@@ -167,7 +167,6 @@ pub struct Renderer {
     cb_p: ID3D11Buffer,
     targets: Vec<Target>,
     clock: u64,
-    pub software: bool,
 }
 
 impl Renderer {
@@ -175,7 +174,6 @@ impl Renderer {
         unsafe {
             let mut dev = None;
             let mut ctx = None;
-            let mut software = false;
             let hr = D3D11CreateDevice(
                 None,
                 D3D_DRIVER_TYPE_HARDWARE,
@@ -188,7 +186,6 @@ impl Renderer {
                 Some(&mut ctx),
             );
             if hr.is_err() {
-                software = true;
                 D3D11CreateDevice(
                     None,
                     D3D_DRIVER_TYPE_WARP,
@@ -236,7 +233,6 @@ impl Renderer {
                 cb_p,
                 targets: Vec::with_capacity(6),
                 clock: 0,
-                software,
             })
         }
     }

@@ -10,6 +10,7 @@ pub enum Animal {
     Bunny = 2,
     Bear = 3,
     Dog = 4,
+    Husky = 5,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -21,6 +22,7 @@ pub enum Pattern {
     Patches = 3,
     Points = 4,
     Spots = 5,
+    Husky = 6,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,6 +32,28 @@ pub enum Accessory {
     Collar = 1,
     Bow = 2,
     Santa = 3,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CursorStyle {
+    Bone,
+    Yarn,
+    Tennis,
+    Laser,
+    Default,
+}
+
+impl CursorStyle {
+    pub fn all() -> &'static [(CursorStyle, &'static str)] {
+        &[
+            (CursorStyle::Bone, "Bone"),
+            (CursorStyle::Yarn, "Yarn Ball"),
+            (CursorStyle::Tennis, "Tennis Ball"),
+            (CursorStyle::Laser, "Laser Dot"),
+            (CursorStyle::Default, "System Arrow"),
+        ]
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -49,6 +73,7 @@ pub struct Style {
     pub outline_width: f32,
     pub inner: String,
     pub nose: bool,
+    pub heterochromia: bool,
     pub accessory: Accessory,
     pub accessory_color: String,
     pub chub: f32,
@@ -60,126 +85,79 @@ pub struct Style {
 
 impl Default for Style {
     fn default() -> Self {
-        Self {
-            id: "midnight".into(),
-            name: "Midnight".into(),
-            animal: Animal::Cat,
-            pattern: Pattern::Solid,
-            fur: "0B0B0D".into(),
-            fur2: "2A2A2A".into(),
-            eye: "E5B437".into(),
-            pupil: "050505".into(),
-            pupil_size: 0.68,
-            eye_size: 1.0,
-            outline: "FAFAF7".into(),
-            outline_width: 1.0,
-            inner: "2C2626".into(),
-            nose: false,
-            accessory: Accessory::None,
-            accessory_color: "D8392F".into(),
-            chub: 1.0,
-            head: 1.0,
-            ears: 1.0,
-            tail: 1.0,
-            fluff: 1.0,
-        }
+        Self::husky_baby()
     }
 }
 
 impl Style {
+    /// Chubby Baby Husky pup: bigger head, big sparkling eyes, plump paws, short fluffy tail.
+    pub fn husky_baby() -> Self {
+        Self {
+            id: "husky_baby".into(),
+            name: "Baby Husky".into(),
+            animal: Animal::Husky,
+            pattern: Pattern::Husky,
+            fur: "2B323C".into(),       // soft charcoal wolf-gray
+            fur2: "F6F8FB".into(),      // snow white mask, chest, paws
+            eye: "4CC3FF".into(),       // piercing ice blue
+            pupil: "0D131A".into(),
+            pupil_size: 0.72,
+            eye_size: 1.16,
+            outline: "181D24".into(),   // sleek thin dark ink (zero ugly white sticker border)
+            outline_width: 0.40,
+            inner: "E7B4B8".into(),
+            nose: true,
+            heterochromia: true,        // 1 ice-blue + 1 warm amber
+            accessory: Accessory::Collar,
+            accessory_color: "C8322F".into(),
+            chub: 1.18,
+            head: 1.24,
+            ears: 0.90,
+            tail: 0.78,
+            fluff: 1.85,
+        }
+    }
+
+    /// Sleek Adult Siberian Husky: athletic body, taller wolf ears, lush curled tail.
+    pub fn husky_adult() -> Self {
+        Self {
+            id: "husky_adult".into(),
+            name: "Adult Husky".into(),
+            chub: 0.98,
+            head: 0.96,
+            ears: 1.16,
+            tail: 1.18,
+            fluff: 2.15,
+            eye_size: 0.90,
+            pupil_size: 0.58,
+            outline_width: 0.38,
+            ..Self::husky_baby()
+        }
+    }
+
     pub fn builtins() -> Vec<Self> {
         vec![
-            Self::default(),
+            Self::husky_baby(),
             Self {
-                id: "marmalade".into(),
-                name: "Marmalade".into(),
-                pattern: Pattern::Tabby,
-                fur: "F08C2E".into(),
-                fur2: "B9531A".into(),
-                eye: "FFFFFF".into(),
-                pupil: "1A1210".into(),
-                pupil_size: 0.84,
-                inner: "F6B07A".into(),
-                ..Self::default()
+                id: "husky_baby_silver".into(),
+                name: "Baby Husky (Silver)".into(),
+                fur: "6D7784".into(),
+                outline: "232830".into(),
+                heterochromia: false,
+                eye: "4DC3FF".into(),
+                accessory_color: "2E6FD8".into(),
+                ..Self::husky_baby()
             },
+            Self::husky_adult(),
             Self {
-                id: "tuxedo".into(),
-                name: "Tuxedo".into(),
-                pattern: Pattern::Tuxedo,
-                fur: "17181C".into(),
-                fur2: "FBFAF6".into(),
-                eye: "8CCB5E".into(),
-                pupil: "0B0B0B".into(),
-                pupil_size: 0.70,
-                outline: "D9DCE3".into(),
-                inner: "E9A7A7".into(),
-                nose: true,
-                accessory: Accessory::Bow,
-                ..Self::default()
-            },
-            Self {
-                id: "calico".into(),
-                name: "Calico".into(),
-                pattern: Pattern::Patches,
-                fur: "FBF5EA".into(),
-                fur2: "E58A3A".into(),
-                eye: "5B9E6B".into(),
-                pupil: "171310".into(),
-                pupil_size: 0.74,
-                outline: "C9BBA6".into(),
-                inner: "F2B6AC".into(),
-                nose: true,
-                ..Self::default()
-            },
-            Self {
-                id: "siamese".into(),
-                name: "Siamese".into(),
-                pattern: Pattern::Points,
-                fur: "EFE2CC".into(),
-                fur2: "4A382F".into(),
-                eye: "6FB6E8".into(),
-                pupil: "14202B".into(),
-                pupil_size: 0.62,
-                inner: "6B5145".into(),
-                ..Self::default()
-            },
-            Self {
-                id: "fox".into(),
-                name: "Fox".into(),
-                animal: Animal::Fox,
-                pattern: Pattern::Tuxedo,
-                fur: "E2642B".into(),
-                fur2: "FFF6EA".into(),
-                eye: "2A1712".into(),
-                pupil: "1A0E0A".into(),
-                pupil_size: 0.90,
-                eye_size: 0.85,
-                inner: "3A2019".into(),
-                nose: true,
-                ears: 1.05,
-                tail: 1.05,
-                fluff: 2.6,
-                ..Self::default()
-            },
-            Self {
-                id: "bunny".into(),
-                name: "Bunny".into(),
-                animal: Animal::Bunny,
-                fur: "FFF9F3".into(),
-                fur2: "F3DCD3".into(),
-                eye: "3A2B2B".into(),
-                pupil: "241919".into(),
-                pupil_size: 0.90,
-                outline: "D9C6BF".into(),
-                inner: "F6B8BE".into(),
-                nose: true,
-                ..Self::default()
-            },
-            Self {
-                id: "santa".into(),
-                name: "Santa Paws".into(),
-                accessory: Accessory::Santa,
-                ..Self::default()
+                id: "husky_adult_silver".into(),
+                name: "Adult Husky (Silver)".into(),
+                fur: "6A7482".into(),
+                outline: "212730".into(),
+                heterochromia: false,
+                eye: "4DC3FF".into(),
+                accessory_color: "2E6FD8".into(),
+                ..Self::husky_adult()
             },
         ]
     }
@@ -188,7 +166,7 @@ impl Style {
         Self::builtins()
             .into_iter()
             .find(|s| s.id.eq_ignore_ascii_case(id))
-            .unwrap_or_default()
+            .unwrap_or_else(Self::husky_baby)
     }
 }
 
@@ -204,29 +182,26 @@ pub fn hex_to_v4(hex: &str) -> V4 {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
-    /// Active preset id (`midnight`, `marmalade`, `tuxedo`, `calico`, `siamese`, `fox`, `bunny`, `santa`).
+    /// Active Husky preset (`husky_baby`, `husky_baby_silver`, `husky_adult`, `husky_adult_silver`).
     pub preset: String,
-    /// Visual scale percentage (50..=200).
+    /// Visual scale percentage (default 58% — compact desktop companion).
     pub size: f64,
-    /// Allow sleeping after idle timeout.
+    /// Pointer replacement style while overlay is active (`bone`, `yarn`, `tennis`, `laser`, `default`).
+    pub cursor_style: CursorStyle,
     pub allow_sleep: bool,
-    /// Seconds before entering sleep loaf pose.
     pub sleep_after_sec: f64,
-    /// Fade out while user is actively typing.
     pub hide_while_typing: bool,
-    /// Optional custom style override (when `Some`, overrides `preset`).
     pub custom_style: Option<Style>,
-    /// Target FPS when moving/animating (default 60).
     pub active_fps: u32,
-    /// Target FPS when idle/sleeping (default 12; near-0% CPU).
     pub idle_fps: u32,
 }
 
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
-            preset: "marmalade".into(),
-            size: 100.0,
+            preset: "husky_baby".into(),
+            size: 58.0,
+            cursor_style: CursorStyle::Bone,
             allow_sleep: true,
             sleep_after_sec: 35.0,
             hide_while_typing: true,
@@ -275,7 +250,7 @@ impl AppConfig {
     }
 
     pub fn sanitized(mut self) -> Self {
-        self.size = self.size.clamp(40.0, 220.0);
+        self.size = self.size.clamp(35.0, 140.0);
         self.sleep_after_sec = self.sleep_after_sec.clamp(5.0, 600.0);
         self.active_fps = self.active_fps.clamp(20, 144);
         self.idle_fps = self.idle_fps.clamp(4, 30);

@@ -1,5 +1,5 @@
 use crate::renderer::{pcwstr, wide, Surface};
-use crate::style::Style;
+use crate::style::{CursorStyle, Style};
 use std::cell::RefCell;
 use std::mem::size_of;
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, SIZE, WPARAM};
@@ -40,6 +40,19 @@ pub const CMD_RELOAD_CONFIG: usize = 1002;
 pub const CMD_OPEN_CONFIG: usize = 1003;
 pub const CMD_QUIT: usize = 1004;
 pub const CMD_PRESET_BASE: usize = 2000;
+pub const CMD_CURSOR_BASE: usize = 2100;
+pub const CMD_SIZE_BASE: usize = 2200;
+pub const CMD_STATE_DIZZY: usize = 2301;
+pub const CMD_STATE_PURR: usize = 2302;
+pub const CMD_STATE_SLEEP: usize = 2303;
+pub const CMD_STATE_STRETCH: usize = 2304;
+
+pub const SIZE_OPTIONS: [(&str, f64); 4] = [
+    ("Tiny (45%)", 45.0),
+    ("Baby / Normal (58%)", 58.0),
+    ("Medium (75%)", 75.0),
+    ("Adult / Large (92%)", 92.0),
+];
 
 #[derive(Default, Clone, Copy, Debug)]
 pub struct InputAccumulator {
@@ -55,20 +68,25 @@ struct SharedState {
     input: InputAccumulator,
     pending_cmd: Option<usize>,
     active_preset: String,
+    active_cursor: Option<CursorStyle>,
+    active_size: f64,
     visible: bool,
 }
 
 thread_local! {
     static STATE: RefCell<SharedState> = RefCell::new(SharedState {
         visible: true,
+        active_size: 58.0,
         ..Default::default()
     });
 }
 
-pub fn set_tray_state(preset: &str, visible: bool) {
+pub fn set_tray_state(preset: &str, cursor: CursorStyle, size: f64, visible: bool) {
     STATE.with(|s| {
         let mut st = s.borrow_mut();
         st.active_preset = preset.to_string();
+        st.active_cursor = Some(cursor);
+        st.active_size = size;
         st.visible = visible;
     });
 }
@@ -328,15 +346,16 @@ unsafe fn show_tray_menu(hwnd: HWND) {
         Ok(m) => m,
         Err(_) => return,
     };
-    let (active, visible) = STATE.with(|s| {
+    let (active, active_cursor, active_size, visible) = STATE.with(|s| {
         let st = s.borrow();
-        (st.active_preset.clone(), st.visible)
+        (st.active_preset.clone(), st.active_cursor.unwrap_or(CursorStyle::Bone), st.active_size, st.visible)
     });
 
-    let toggle_label = if visible { "Hide Cat  (Ctrl+Alt+Shift+C)" } else { "Show Cat  (Ctrl+Alt+Shift+C)" };
+    let toggle_label = if visible { "Hide Husky  (Ctrl+Alt+Shift+C)" } else { "Show Husky  (Ctrl+Alt+Shift+C)" };
     let _ = AppendMenuW(menu, MF_STRING, CMD_TOGGLE, pcwstr(&wide(toggle_label)));
     let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
 
+    // Husky Forms (Baby vs Adult)
     for (i, preset) in Style::builtins().into_iter().enumerate() {
         let flags = if preset.id.eq_ignore_ascii_case(&active) {
             MF_STRING | MF_CHECKED
@@ -347,10 +366,36 @@ unsafe fn show_tray_menu(hwnd: HWND) {
     }
 
     let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
+    // Custom Cursor Pointer submenu
+    if let Ok(cur_menu) = CreatePopupMenu() {
+        for (i, &(cs, label)) in CursorStyle::all().iter().enumerate() {
+            let flags = if cs == active_cursor { MF_STRING | MF_CHECKED } else { MF_STRING | MF_UNCHECKED };
+            let _ = AppendMenuW(cur_menu, flags, CMD_CURSOR_BASE + i, pcwstr(&wide(label)));
+        }
+        let _ = AppendMenuW(menu, MF_STRING | windows::Win32::UI::WindowsAndMessaging::MF_POPUP, cur_menu.0 as usize, pcwstr(&wide("Pointer Toy")));
+    }
+    // Size submenu
+    if let Ok(size_menu) = CreatePopupMenu() {
+        for (i, &(label, val)) in SIZE_OPTIONS.iter().enumerate() {
+            let flags = if (active_size - val).abs() < 3.0 { MF_STRING | MF_CHECKED } else { MF_STRING | MF_UNCHECKED };
+            let _ = AppendMenuW(size_menu, flags, CMD_SIZE_BASE + i, pcwstr(&wide(label)));
+        }
+        let _ = AppendMenuW(menu, MF_STRING | windows::Win32::UI::WindowsAndMessaging::MF_POPUP, size_menu.0 as usize, pcwstr(&wide("Size")));
+    }
+    // State preview submenu
+    if let Ok(st_menu) = CreatePopupMenu() {
+        let _ = AppendMenuW(st_menu, MF_STRING, CMD_STATE_DIZZY, pcwstr(&wide("Dizzy (Stars)")));
+        let _ = AppendMenuW(st_menu, MF_STRING, CMD_STATE_PURR, pcwstr(&wide("Happy (Hearts)")));
+        let _ = AppendMenuW(st_menu, MF_STRING, CMD_STATE_SLEEP, pcwstr(&wide("Sleep (Zzz)")));
+        let _ = AppendMenuW(st_menu, MF_STRING, CMD_STATE_STRETCH, pcwstr(&wide("Stretch")));
+        let _ = AppendMenuW(menu, MF_STRING | windows::Win32::UI::WindowsAndMessaging::MF_POPUP, st_menu.0 as usize, pcwstr(&wide("Test Reaction")));
+    }
+
+    let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
     let _ = AppendMenuW(menu, MF_STRING, CMD_RELOAD_CONFIG, pcwstr(&wide("Reload config.json")));
     let _ = AppendMenuW(menu, MF_STRING, CMD_OPEN_CONFIG, pcwstr(&wide("Open config folder")));
     let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
-    let _ = AppendMenuW(menu, MF_STRING, CMD_QUIT, pcwstr(&wide("Quit Cat Cursor")));
+    let _ = AppendMenuW(menu, MF_STRING, CMD_QUIT, pcwstr(&wide("Quit Husky Cursor")));
 
     let (x, y) = cursor_pos();
     let _ = SetForegroundWindow(hwnd);

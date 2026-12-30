@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod cursor;
 mod follower;
 mod math;
 mod pose;
@@ -8,12 +9,13 @@ mod rig;
 mod style;
 mod win32;
 
+use cursor::CursorManager;
 use follower::{Follower, MouseSample};
 use math::P2;
 use pose::Act;
-use renderer::{wide, pcwstr, Renderer, Surface};
+use renderer::{pcwstr, wide, Renderer, Surface};
 use rig::{Rig, CANVAS_H, CANVAS_W, ORIGIN_X, ORIGIN_Y};
-use style::{AppConfig, Style};
+use style::{AppConfig, CursorStyle, Style};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
@@ -39,7 +41,10 @@ fn main() {
     let mut cfg = AppConfig::load_or_create();
     let mut style = cfg.active_style();
     let mut enabled = true;
-    win32::set_tray_state(&cfg.preset, enabled);
+    win32::set_tray_state(&cfg.preset, cfg.cursor_style, cfg.size, enabled);
+
+    let mut cursor_mgr = CursorManager::new();
+    cursor_mgr.apply(cfg.cursor_style, enabled);
 
     let overlay = match win32::OverlayWindow::new() {
         Ok(o) => o,
@@ -60,9 +65,9 @@ fn main() {
     let (mx0, my0) = win32::cursor_pos();
     let mut dpi = win32::dpi_scale_at(mx0, my0);
     let mut follower = Follower::default();
-    follower.jump(P2::new(mx0 as f64 / dpi + 50.0, -(my0 as f64) / dpi + 20.0));
+    follower.jump(P2::new(mx0 as f64 / dpi + 42.0, -(my0 as f64) / dpi + 16.0));
 
-    let mut surface = match Surface::new(240, 220) {
+    let mut surface = match Surface::new(240, 230) {
         Ok(s) => s,
         Err(e) => {
             eprintln!("Surface init error: {e}");
@@ -87,12 +92,14 @@ fn main() {
                 win32::CMD_TOGGLE => {
                     enabled = !enabled;
                     overlay.set_visible(enabled && !away);
-                    win32::set_tray_state(&cfg.preset, enabled);
+                    cursor_mgr.apply(cfg.cursor_style, enabled && !away);
+                    win32::set_tray_state(&cfg.preset, cfg.cursor_style, cfg.size, enabled);
                 }
                 win32::CMD_RELOAD_CONFIG => {
                     cfg = AppConfig::load_or_create();
                     style = cfg.active_style();
-                    win32::set_tray_state(&cfg.preset, enabled);
+                    cursor_mgr.apply(cfg.cursor_style, enabled && !away);
+                    win32::set_tray_state(&cfg.preset, cfg.cursor_style, cfg.size, enabled);
                 }
                 win32::CMD_OPEN_CONFIG => {
                     let path = AppConfig::config_path();
@@ -101,16 +108,36 @@ fn main() {
                         win32::open_path_in_shell(parent);
                     }
                 }
+                win32::CMD_STATE_DIZZY => follower.trigger_state(Act::Fall),
+                win32::CMD_STATE_PURR => follower.trigger_state(Act::Purr),
+                win32::CMD_STATE_SLEEP => follower.trigger_state(Act::Sleep),
+                win32::CMD_STATE_STRETCH => follower.trigger_state(Act::Stretch),
                 win32::CMD_QUIT => break,
-                id if id >= win32::CMD_PRESET_BASE => {
+                id if id >= win32::CMD_SIZE_BASE && id < win32::CMD_STATE_DIZZY => {
+                    let idx = id - win32::CMD_SIZE_BASE;
+                    if let Some(&(_, val)) = win32::SIZE_OPTIONS.get(idx) {
+                        cfg.size = val;
+                        let _ = cfg.save();
+                        win32::set_tray_state(&cfg.preset, cfg.cursor_style, cfg.size, enabled);
+                    }
+                }
+                id if id >= win32::CMD_CURSOR_BASE && id < win32::CMD_SIZE_BASE => {
+                    let idx = id - win32::CMD_CURSOR_BASE;
+                    if let Some(&(cs, _)) = CursorStyle::all().get(idx) {
+                        cfg.cursor_style = cs;
+                        cursor_mgr.apply(cs, enabled && !away);
+                        let _ = cfg.save();
+                        win32::set_tray_state(&cfg.preset, cfg.cursor_style, cfg.size, enabled);
+                    }
+                }
+                id if id >= win32::CMD_PRESET_BASE && id < win32::CMD_CURSOR_BASE => {
                     let idx = id - win32::CMD_PRESET_BASE;
-                    let builtins = Style::builtins();
-                    if let Some(chosen) = builtins.get(idx) {
+                    if let Some(chosen) = Style::builtins().get(idx) {
                         cfg.preset = chosen.id.clone();
                         cfg.custom_style = None;
                         style = chosen.clone();
                         let _ = cfg.save();
-                        win32::set_tray_state(&cfg.preset, enabled);
+                        win32::set_tray_state(&cfg.preset, cfg.cursor_style, cfg.size, enabled);
                     }
                 }
                 _ => {}
@@ -133,7 +160,11 @@ fn main() {
                 dpi = new_dpi;
             }
             busy = win32::is_cursor_busy();
+            let was_away = away;
             away = win32::is_fullscreen_game();
+            if was_away != away {
+                cursor_mgr.apply(cfg.cursor_style, enabled && !away);
+            }
             if enabled && !away {
                 overlay.raise();
             }
@@ -191,6 +222,7 @@ fn main() {
             } else {
                 -1.0
             };
+            let (fx_kind, fx_time) = follower.fx_state();
             let rig = Rig::build(
                 &follower.anim.pose,
                 &style,
@@ -199,6 +231,8 @@ fn main() {
                 spinner,
                 follower.anim.time,
                 1.0,
+                fx_kind,
+                fx_time,
             );
             let _ = renderer.draw(&rig, &mut surface, scale);
 
@@ -209,7 +243,6 @@ fn main() {
             overlay.set_visible(false);
         }
 
-        // Adaptive frame pacing: drop to idle_fps when resting/sleeping -> near-0% CPU.
         let target_fps = if !enabled || away {
             4
         } else if follower.is_resting() {
@@ -223,30 +256,35 @@ fn main() {
             std::thread::sleep(frame_budget - spent);
         }
     }
+
+    // Explicitly restore OS cursor before exiting.
+    drop(cursor_mgr);
 }
 
 fn run_self_test() -> Result<(), String> {
     let mut renderer = Renderer::new()?;
-    let mode = if renderer.software { "WARP" } else { "HARDWARE" };
     let out_dir = PathBuf::from(".");
-    let mut surface = Surface::new(240, 220)?;
+    let mut surface = Surface::new(240, 230)?;
 
-    let cases: [(&str, &str, Act, f32); 4] = [
-        ("marmalade", "idle", Act::Idle, 0.5),
-        ("tuxedo", "walk", Act::Walk, 0.35),
-        ("calico", "sleep", Act::Sleep, 1.2),
-        ("fox", "dizzy", Act::Fall, 1.2),
+    let cases: [(&str, &str, Act, f32); 6] = [
+        ("husky_baby", "baby_idle", Act::Idle, 0.5),
+        ("husky_adult", "adult_walk", Act::Walk, 0.35),
+        ("husky_baby", "baby_click", Act::LeftPaw, 0.14),
+        ("husky_baby", "baby_purr", Act::Purr, 0.7),
+        ("husky_adult", "adult_dizzy", Act::Fall, 1.2),
+        ("husky_baby", "baby_sleep", Act::Sleep, 1.2),
     ];
 
     for (preset, label, act, seek) in cases {
         let style = Style::by_id(preset);
         let mut f = Follower::default();
-        f.anim.play(act, true);
+        f.trigger_state(act);
         let steps = (seek / 0.016).ceil() as usize;
         for _ in 0..steps {
             f.anim.step(0.016);
         }
         surface.clear();
+        let (fx_kind, fx_time) = f.fx_state();
         let rig = Rig::build(
             &f.anim.pose,
             &style,
@@ -255,20 +293,30 @@ fn run_self_test() -> Result<(), String> {
             -1.0,
             f.anim.time,
             1.0,
+            fx_kind,
+            fx_time,
         );
         renderer.draw(&rig, &mut surface, 1.0)?;
         let cov = surface.opaque_coverage();
-        let path = out_dir.join(format!("selftest_{preset}_{label}.bmp"));
+        let path = out_dir.join(format!("selftest_{label}.bmp"));
         surface
             .save_preview_bmp(&path)
             .map_err(|e| format!("save bmp failed: {e}"))?;
         if cov < 0.02 || cov > 0.85 {
-            return Err(format!(
-                "Unexpected alpha coverage for {preset}/{label}: {:.3}",
-                cov
-            ));
+            return Err(format!("Unexpected alpha coverage for {label}: {:.3}", cov));
         }
-        println!("PASS {mode} {preset}/{label} prims={} coverage={:.3} -> {}", rig.prims.len(), cov, path.display());
+    }
+
+    // Verify all procedural pointer shapes render non-empty pixels.
+    for &(cs, name) in CursorStyle::all() {
+        if cs == CursorStyle::Default {
+            continue;
+        }
+        let (_, _, px) = cursor::render_cursor_pixels(cs);
+        let lit = px.chunks_exact(4).filter(|c| c[3] > 20).count();
+        if lit < 25 {
+            return Err(format!("Cursor {name} rendered too few pixels: {lit}"));
+        }
     }
     Ok(())
 }
@@ -283,29 +331,40 @@ mod tests {
         f.sleep_after_sec = 10.0;
         f.jump(P2::new(0.0, 0.0));
 
-        // Move far right -> Walk/Run
         for _ in 0..10 {
             f.step(0.016, MouseSample { p: P2::new(500.0, 0.0), ..Default::default() });
         }
-        assert!(matches!(f.anim.act, Act::Walk | Act::Run), "expected Walk/Run, got {:?}", f.anim.act);
+        assert!(matches!(f.anim.act, Act::Walk | Act::Run));
 
-        // Left click -> LeftPaw
         f.step(0.016, MouseSample { p: P2::new(500.0, 0.0), left: true, left_clicks: 1, ..Default::default() });
         assert_eq!(f.anim.act, Act::LeftPaw);
+        assert_eq!(f.fx_state().0, 4);
 
-        // Release and idle past sleep timeout -> Sleep
         for _ in 0..900 {
             f.step(0.016, MouseSample { p: P2::new(500.0, 0.0), ..Default::default() });
         }
         assert_eq!(f.anim.act, Act::Sleep);
+        assert_eq!(f.fx_state().0, 1);
     }
 
     #[test]
-    fn rig_stays_within_shader_prim_budget() {
+    fn husky_presets_stay_within_prim_budget() {
         let f = Follower::default();
         for style in Style::builtins() {
-            let rig = Rig::build(&f.anim.pose, &style, -2.3, f.anim.eyes(), -1.0, 1.0, 1.0);
-            assert!(rig.prims.len() >= 15 && rig.prims.len() <= rig::MAX_PRIMS, "bad prim count {} for {}", rig.prims.len(), style.id);
+            let rig = Rig::build(&f.anim.pose, &style, -2.3, f.anim.eyes(), -1.0, 1.0, 1.0, 2, 0.5);
+            assert!(rig.prims.len() >= 20 && rig.prims.len() <= rig::MAX_PRIMS);
+        }
+    }
+
+    #[test]
+    fn procedural_cursors_have_visible_pixels() {
+        for &(cs, name) in CursorStyle::all() {
+            if cs == CursorStyle::Default {
+                continue;
+            }
+            let (_, _, px) = cursor::render_cursor_pixels(cs);
+            let lit = px.chunks_exact(4).filter(|c| c[3] > 20).count();
+            assert!(lit >= 25, "cursor {name} too empty: {lit}");
         }
     }
 
@@ -316,8 +375,9 @@ mod tests {
         cfg.active_fps = 5;
         let json = serde_json::to_string(&cfg).unwrap();
         let parsed: AppConfig = serde_json::from_str::<AppConfig>(&json).unwrap().sanitized();
-        assert_eq!(parsed.size, 220.0);
+        assert_eq!(parsed.size, 140.0);
         assert_eq!(parsed.active_fps, 20);
-        assert_eq!(parsed.preset, "marmalade");
+        assert_eq!(parsed.preset, "husky_baby");
+        assert_eq!(parsed.cursor_style, CursorStyle::Bone);
     }
 }

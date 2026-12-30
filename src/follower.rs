@@ -88,6 +88,28 @@ impl Follower {
             && self.gap < 60.0 * self.size
     }
 
+    /// Instant state trigger for tray preview or hotkeys.
+    pub fn trigger_state(&mut self, act: Act) {
+        self.anim.play(act, true);
+        if act == Act::Sleep {
+            self.idle = self.sleep_after_sec + 1.0;
+        } else if act == Act::Fall {
+            self.anim.heading = if self.anim.heading.cos() <= 0.0 { -2.75 } else { -0.4 };
+            self.wanted = self.anim.heading;
+        }
+    }
+
+    /// Maps current animated state to diegetic shader FX `(kind, phase_time)`.
+    pub fn fx_state(&self) -> (u8, f32) {
+        match self.anim.act {
+            Act::Sleep => (1, self.anim.time),
+            Act::Fall => (2, self.anim.t),
+            Act::Purr => (3, self.anim.t),
+            Act::LeftPaw | Act::RightPaw | Act::BothPaws if self.anim.t < 0.38 => (4, self.anim.t),
+            _ => (0, 0.0),
+        }
+    }
+
     pub fn step(&mut self, dt: f64, m: MouseSample) {
         let dt = dt.clamp(0.001, 0.05);
         self.clock += dt;
@@ -132,12 +154,12 @@ impl Follower {
         let clock = self.clock;
         self.reversals.retain(|&(at, _)| clock - at <= 1.3);
         let mut shake = None;
-        if self.reversals.len() >= 5 && self.cooldown <= 0.0 && !m.left {
+        if self.reversals.len() >= 4 && self.cooldown <= 0.0 && !m.left {
             let avg = self.reversals.iter().map(|&(_, s)| s).sum::<f64>()
                 / self.reversals.len() as f64;
-            shake = Some(if avg > 1100.0 { Act::Fall } else { Act::Purr });
+            shake = Some(if avg > 850.0 { Act::Fall } else { Act::Purr });
             self.reversals.clear();
-            self.cooldown = 3.0;
+            self.cooldown = 2.6;
         }
 
         // Leash-follow heading: paws sit just behind the cursor tip.

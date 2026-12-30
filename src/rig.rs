@@ -4,7 +4,7 @@ use crate::style::{hex_to_v4, Accessory, Animal, Style};
 use std::f32::consts::PI;
 
 pub const CANVAS_W: f32 = 240.0;
-pub const CANVAS_H: f32 = 220.0;
+pub const CANVAS_H: f32 = 230.0;
 pub const ORIGIN_X: f32 = 120.0;
 pub const ORIGIN_Y: f32 = 58.0;
 const CAM_S: f32 = 0.42;
@@ -41,6 +41,8 @@ pub struct Uniforms {
     pub p1: V4,
     pub p2: V4,
     pub p3: V4,
+    /// x: state FX id (0 none, 1 sleep Zzz, 2 dizzy stars, 3 purr hearts, 4 tap ring), y: fx time, z: heterochromia, w: halo alpha
+    pub fx: V4,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -95,6 +97,8 @@ impl<'a> Rig<'a> {
         spinner: f32,
         time: f32,
         shadow: f32,
+        fx_kind: u8,
+        fx_time: f32,
     ) -> RigFrame {
         let mut r = Self {
             pose,
@@ -111,7 +115,7 @@ impl<'a> Rig<'a> {
             hs: 1.0,
             prims: Vec::with_capacity(80),
         };
-        let uniforms = r.run(style, eyes, spinner, time, shadow);
+        let uniforms = r.run(style, eyes, spinner, time, shadow, fx_kind, fx_time);
         RigFrame {
             prims: r.prims,
             u: uniforms,
@@ -243,7 +247,16 @@ impl<'a> Rig<'a> {
         self.add(paw, 6.2, foot, 6.0, Part::Paw, 2.0, None, 0.0, 1.0, 0.0);
     }
 
-    fn run(&mut self, s: &Style, eyes: EyeMode, spinner: f32, time: f32, shadow: f32) -> Uniforms {
+    fn run(
+        &mut self,
+        s: &Style,
+        eyes: EyeMode,
+        spinner: f32,
+        time: f32,
+        shadow: f32,
+        fx_kind: u8,
+        fx_time: f32,
+    ) -> Uniforms {
         let p = self.pose;
         let axis = (p.chest - p.hip).unit();
         let dorsal = (V3::new(-axis.z, 0.0, axis.x) + V3::new(0.0, 0.0, 0.001)).unit();
@@ -263,26 +276,25 @@ impl<'a> Rig<'a> {
         let hs = self.hs;
 
         let neck_end = V3::mix(p.chest, p.head, 0.6);
-        self.add(p.chest, cr * 0.92, neck_end, 13.0 * hs, Part::Neck, 9.0, Some(dorsal), 0.0, 1.0, 0.0);
+        self.add(p.chest, cr * 0.92, neck_end, 13.5 * hs, Part::Neck, 9.0, Some(dorsal), 0.0, 1.0, 0.0);
         let rad = 19.0 * hs;
         self.add(self.h(-1.5, 0.0, 2.0), 18.0 * hs, self.h(3.0, 0.0, -3.0), 16.0 * hs, Part::Head, 8.0, Some(self.u), 0.0, 1.0, 0.0);
 
-        let fox = s.animal == Animal::Fox;
-        if fox || s.animal == Animal::Dog {
-            self.add(
-                self.h(8.0, 0.0, -6.0),
-                10.0 * hs,
-                self.h(if fox { 23.0 } else { 19.0 }, 0.0, -7.0),
-                (if fox { 3.2 } else { 7.0 }) * hs,
-                Part::Muzzle,
-                5.0,
-                Some(self.u),
-                0.0,
-                1.0,
-                0.0,
-            );
-        } else if s.animal == Animal::Bear {
-            self.add(self.h(8.0, 0.0, -6.0), 9.0 * hs, self.h(15.0, 0.0, -6.0), 7.0 * hs, Part::Muzzle, 3.0, Some(self.u), 0.0, 1.0, 0.0);
+        match s.animal {
+            Animal::Fox => {
+                self.add(self.h(8.0, 0.0, -6.0), 10.0 * hs, self.h(23.0, 0.0, -7.0), 3.2 * hs, Part::Muzzle, 5.0, Some(self.u), 0.0, 1.0, 0.0);
+            }
+            Animal::Dog => {
+                self.add(self.h(8.0, 0.0, -6.0), 10.0 * hs, self.h(19.0, 0.0, -7.0), 7.0 * hs, Part::Muzzle, 5.0, Some(self.u), 0.0, 1.0, 0.0);
+            }
+            Animal::Husky => {
+                // Broad wolf-like Husky muzzle wedge
+                self.add(self.h(7.5, 0.0, -5.5), 11.0 * hs, self.h(20.5, 0.0, -6.8), 5.8 * hs, Part::Muzzle, 5.5, Some(self.u), 0.0, 1.0, 0.0);
+            }
+            Animal::Bear => {
+                self.add(self.h(8.0, 0.0, -6.0), 9.0 * hs, self.h(15.0, 0.0, -6.0), 7.0 * hs, Part::Muzzle, 3.0, Some(self.u), 0.0, 1.0, 0.0);
+            }
+            _ => {}
         }
 
         // Ears
@@ -301,6 +313,13 @@ impl<'a> Rig<'a> {
                 let mid = self.h(-3.0 - 6.0 * back, side * 20.0, 6.0);
                 self.add(self.h(-2.0, side * 13.0, 12.0), 6.0, mid, 7.5 * e, Part::Ear, 3.0, Some(self.f), 0.0, 0.5, side);
                 self.add(mid, 7.5 * e, self.h(-2.0 - 12.0 * back, side * 21.0, 6.0 - 15.0 * e), 6.0 * e, Part::Ear, 2.0, Some(self.f), 0.5, 1.0, side);
+            } else if s.animal == Animal::Husky {
+                // Iconic upright triangular wolf/Husky ears
+                let tall = (26.0 - 7.0 * back) * e * (1.0 - p.tuck * 0.50);
+                let mid = self.h(-2.0 - 4.0 * back, side * (10.5 + 2.0 * back), 10.0 + tall * 0.52);
+                let tip = self.h(-3.5 - 10.0 * back, side * (11.5 + 5.0 * back), 10.0 + tall);
+                self.add(self.h(-2.0, side * 8.5, 8.0), 11.2, mid, 7.0, Part::Ear, 6.0, Some(self.f), 0.0, 0.5, side);
+                self.add(mid, 7.0, tip, 1.8 + p.tuck * 2.5, Part::Ear, 4.5, Some(self.f), 0.5, 1.0, side);
             } else {
                 let tall = (24.0 - 6.0 * back) * e * (1.0 - p.tuck * 0.55);
                 let mid = self.h(-2.5 - 4.0 * back, side * (11.0 + 2.0 * back), 9.0 + tall * 0.5);
@@ -323,13 +342,14 @@ impl<'a> Rig<'a> {
             self.add(n, 7.0 * s.tail, n + V3::new(-1.0, 0.0, 1.0), 7.0 * s.tail, part, 1.0, None, 0.0, 1.0, 0.0);
         } else {
             let mut tp = p.hip + p.tail_base;
-            let mut el = p.tail_up;
+            let mut el = p.tail_up + if s.animal == Animal::Husky { 0.32 } else { 0.0 };
             let mut sd = p.tail_side;
+            let extra_curl = if s.animal == Animal::Husky { 0.22 } else { 0.0 };
             let n = 18usize;
             let seg = 60.0 * s.tail * (1.0 - p.tuck * 0.55) / (n as f32);
             let rad_at = |t: f32| {
-                5.2 - 2.2 * t
-                    + (s.fluff - 1.0) * 4.2 * (PI * (0.12 + t * 0.86).min(1.0)).sin()
+                5.4 - 2.2 * t
+                    + (s.fluff - 1.0) * 4.4 * (PI * (0.12 + t * 0.86).min(1.0)).sin()
                     + if t == 0.0 { 0.8 } else { 0.0 }
             };
             for i in 0..n {
@@ -343,26 +363,27 @@ impl<'a> Rig<'a> {
                 tp = q;
                 let w = i as f32 / (n - 1) as f32;
                 let share = 7.0 / n as f32 * (0.55 + 0.9 * w);
-                el += p.tail_curl * 1.16 * share;
+                el += (p.tail_curl + extra_curl) * 1.16 * share;
                 sd += (p.tail_side_curl + p.tail_wave * (time * 3.2 - w * 3.4).sin()) * share;
             }
         }
 
-        // Accessories
+        // Accessories (bandana/collar, bow, santa)
         if matches!(s.accessory, Accessory::Collar | Accessory::Bow) {
             let n = V3::mix(p.chest, p.head, 0.42);
             let f = (p.head - p.chest).unit();
             let fw = (V3::new(f.z, 0.0, -f.x) + V3::new(0.001, 0.0, 0.0)).unit();
-            let rad_c = 12.6 * s.chub.max(hs);
+            let rad_c = 12.8 * s.chub.max(hs);
             let mut prev = n + fw * (rad_c * 0.9);
             for i in 1..=10 {
                 let a = i as f32 / 10.0 * 2.0 * PI;
                 let q = n + (fw * (a.cos() * 0.9) + V3::new(0.0, 1.0, 0.0) * a.sin()) * rad_c;
-                self.add(prev, 2.6, q, 2.6, Part::Acc, 0.0, None, 0.0, 1.0, 0.0);
+                self.add(prev, 2.8, q, 2.8, Part::Acc, 0.0, None, 0.0, 1.0, 0.0);
                 prev = q;
             }
             let c = n + fw * (rad_c + 2.5) - f;
             if s.accessory == Accessory::Collar {
+                // Shiny tag
                 self.add(c - f * 2.5, 4.0, c - f * 3.0, 4.0, Part::White, 0.0, None, 0.0, 1.0, 0.0);
             } else {
                 for y in [1.0f32, -1.0f32] {
@@ -387,7 +408,7 @@ impl<'a> Rig<'a> {
         let hc = Self::proj(self.world(self.h(1.2, 0.0, 0.0)));
         let fur = hex_to_v4(&s.fur);
         let lum = fur.x * 0.3 + fur.y * 0.59 + fur.z * 0.11;
-        let line_ch = |x: f32| if lum < 0.25 { x + (1.0 - x) * 0.26 } else { x * 0.72 };
+        let line_ch = |x: f32| if lum < 0.25 { x + (1.0 - x) * 0.24 } else { x * 0.72 };
 
         Uniforms {
             view: V4::new(1.0, 0.0, self.prims.len() as f32, time),
@@ -403,9 +424,11 @@ impl<'a> Rig<'a> {
             line: V4::new(line_ch(fur.x), line_ch(fur.y), line_ch(fur.z), 1.0),
             inner: hex_to_v4(&s.inner),
             acc: hex_to_v4(&s.accessory_color),
-            p1: V4::new(s.pattern as u8 as f32, 3.4 * s.outline_width, eyes as u8 as f32, p.eye_open),
+            // Thin, crisp ink outline (~1.4px at default 0.42 instead of glaring 3.4px white sticker!)
+            p1: V4::new(s.pattern as u8 as f32, 3.2 * s.outline_width, eyes as u8 as f32, p.eye_open),
             p2: V4::new(p.mouth, spinner, if s.nose { 1.0 } else { 0.0 }, s.eye_size),
-            p3: V4::new(0.17 * shadow, s.pupil_size, s.animal as u8 as f32, 0.0),
+            p3: V4::new(0.20 * shadow, s.pupil_size, s.animal as u8 as f32, 0.0),
+            fx: V4::new(fx_kind as f32, fx_time, if s.heterochromia { 1.0 } else { 0.0 }, 0.0),
         }
     }
 }

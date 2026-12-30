@@ -1,10 +1,10 @@
-// Analytic 2.5D capsule-SDF Cat Cursor shader (HLSL, vs_4_0 / ps_4_0).
-// Based on the open-source brocketdesign/cat-cursor shader design.
+// Analytic 2.5D capsule-SDF Husky & Pet Cursor shader (HLSL, vs_4_0 / ps_4_0).
+// Features: Siberian Husky mask + heterochromia, crisp ink outline, diegetic state FX (Zzz / Stars / Hearts / Tap ring).
 struct Prim { float4 a, b, sh, up, info; };
 struct U {
     float4 view, headC, headF, headL, headU;
     float4 fur, fur2, eye, pupil, outline, lineC, inner, acc;
-    float4 p1, p2, p3;
+    float4 p1, p2, p3, fx;
 };
 cbuffer C0 : register(b0) { U u; };
 cbuffer C1 : register(b1) { Prim pr[100]; };
@@ -16,7 +16,6 @@ float4 vs(uint i : SV_VertexID) : SV_Position {
 
 float cross2(float2 a, float2 b) { return a.x * b.y - a.y * b.x; }
 
-// Exact distance to a capsule whose ends have different radii.
 float cone(float2 p, float2 a, float2 b, float ra, float rb) {
     float2 ba = b - a;
     float l2 = dot(ba, ba), dr = ra - rb;
@@ -39,8 +38,50 @@ float smin(float a, float b, float k) {
 float cover(float d, float aa) { return clamp(.5 - d / aa, 0.0, 1.0); }
 float hash(float2 p) { return frac(sin(dot(p, float2(41.3, 289.1))) * 43758.5); }
 
+float sdSegment(float2 p, float2 a, float2 b) {
+    float2 pa = p - a, ba = b - a;
+    float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
+    return length(pa - ba * h);
+}
+
+// 4-point orbiting dizzy star SDF
+float sdStar4(float2 p, float r) {
+    p = abs(p);
+    float k = 0.34;
+    float d1 = sdSegment(p, float2(0, r), float2(r * k, r * k));
+    float d2 = sdSegment(p, float2(r, 0), float2(r * k, r * k));
+    float inside = (p.x + p.y < r * (1.0 + k) * 0.55 && p.x < r && p.y < r && (p.x * (1.0 - k) + p.y * k) < r * k + 0.01) ? -1.0 : 1.0;
+    return min(d1, d2) * inside - r * 0.05;
+}
+
+// Simple crisp heart SDF for purr / happy state
+float sdHeart(float2 p, float s) {
+    p /= s;
+    p.x = abs(p.x);
+    p.y += 0.35;
+    if (p.y + p.x > 1.0)
+        return (length(p - float2(0.25, 0.75)) - 0.353553) * s;
+    float d = min(dot(p - float2(0.0, 1.0), p - float2(0.0, 1.0)),
+                  dot(p - 0.5 * max(p.x + p.y, 0.0), p - 0.5 * max(p.x + p.y, 0.0)));
+    return sqrt(d) * sign(p.x - p.y) * s;
+}
+
+// Crisp SDF letter 'Z' for sleep state
+float sdZ(float2 p, float s) {
+    p /= s;
+    float top = sdSegment(p, float2(-0.55, 0.65), float2(0.55, 0.65));
+    float diag = sdSegment(p, float2(0.55, 0.65), float2(-0.55, -0.65));
+    float bot = sdSegment(p, float2(-0.55, -0.65), float2(0.55, -0.65));
+    return (min(top, min(diag, bot)) - 0.16) * s;
+}
+
+float4 over(float4 dst, float3 rgb, float a) {
+    a = clamp(a, 0.0, 1.0);
+    return float4(dst.rgb * (1.0 - a) + rgb * a, dst.a * (1.0 - a) + a);
+}
+
 float4 shade(float2 at) {
-    float s = u.view.x, aa = 1.3 / s;
+    float s = u.view.x, aa = 1.25 / s;
     float2 p = float2(at.x, u.view.y - at.y) / s;
     int n = int(u.view.z);
     float D = 1e3, best = -1e4, nearest = 1e3, S = 1e3;
@@ -125,7 +166,6 @@ float4 shade(float2 at) {
             if (part == 8) m = w.info.w > 0 ? 1 : 0;
             if (part == 9) m = step(.35, T);
             if (part == 5) m = step(T, .3);
-            if (u.p3.z == 4 && part == 8) m = 1;
         } else if (pat == 4) {
             if (part >= 7 && part <= 9) m = 1;
             if (part == 4 || part == 6) m = smoothstep(.45, 1.0, T);
@@ -138,6 +178,26 @@ float4 shade(float2 at) {
             m = r > .3 ? 1 - smoothstep(.2, .28, length(o - (r - .5) * .3)) : 0;
             if (part == 2 && f > .3 && uu < .25) m = 0;
             if (part == 7) m = 0;
+        } else if (pat == 6) {
+            // Iconic Siberian Husky markings: white belly, chest, legs, muzzle, eye mask + forehead blaze!
+            if (part == 0) m = smoothstep(.02, .16, -dorsal + .05);
+            if (part == 1) m = smoothstep(-.05, .10, -dorsal + .18);
+            if (part == 3 || part == 5) m = smoothstep(.25, .62, T);
+            if (part == 4 || part == 6 || part == 7) m = 1.0;
+            if (part == 9) m = smoothstep(.62, .74, T);
+            if (part == 12) m = 1.0;
+            if (part == 2 && hh > 0 && f > -0.15) {
+                // Lower cheeks + snout white
+                float cheeks = smoothstep(.0, .05, .58 - length(float2(l * .82, uu + .46)));
+                // Classic Husky eye-goggles white patch (leaves dark widow's peak brow)
+                float eyeL = smoothstep(.0, .04, .30 - length(float2((abs(l) - .40) * 1.05, uu - .02)));
+                // Narrow crisp white forehead blaze
+                float blaze = smoothstep(.0, .035, .14 - abs(l) - max(0.0, uu - .12) * .22) * step(uu, .72) * step(-.2, uu);
+                m = max(cheeks, max(eyeL, blaze));
+                // Dark brow cap slightly above eyes
+                float browCap = smoothstep(.32, .38, uu) * smoothstep(.06, .16, abs(l)) * smoothstep(.78, .66, abs(l));
+                m *= (1.0 - browCap * .85);
+            }
         }
         col = lerp(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
         if (u.p3.z == 1 && part == 7) col = u.inner.rgb;
@@ -153,19 +213,21 @@ float4 shade(float2 at) {
         col = float3(.985, .98, .96) * lerp(.9, 1.0, clamp(nrm.y + .8, 0.0, 1.0));
     }
 
-    col *= lerp(float3(.945, .925, .90), (float3)(1), smoothstep(-3.0, -.6, (p.y - u.headC.y) / u.headC.w));
+    col *= lerp(float3(.93, .91, .89), (float3)(1), smoothstep(-3.0, -.6, (p.y - u.headC.y) / u.headC.w));
 
     if (!isHead && part != 8 && part < 10 && headZ > best && dh > 0) {
-        col = lerp(col, u.lineC.rgb, cover(abs(dh - .5) - .3, aa) * .85 * smoothstep(.12, .4, vF.z) * smoothstep(-.35, .75, dot(normalize(p - u.headC.xy), normalize(float2(-vF.x, -.45)))));
+        col = lerp(col, u.lineC.rgb, cover(abs(dh - .5) - .3, aa) * .80 * smoothstep(.12, .4, vF.z) * smoothstep(-.35, .75, dot(normalize(p - u.headC.xy), normalize(float2(-vF.x, -.45)))));
     }
     if (part < 8 && !isHead && legZ + 2 > best && dl < 2) {
-        col = lerp(col, u.lineC.rgb, cover(abs(dl - .4) - .25, aa) * .55);
+        col = lerp(col, u.lineC.rgb, cover(abs(dl - .4) - .25, aa) * .50);
     }
 
     if (isHead && hh > 0 && f > 0) {
         float es = .245 * u.p2.w, ex = .43;
         float2 e = float2(abs(l) - ex, uu - .03) / es;
         float fw = max(aa / u.headC.w / es * 1.1 / max(.3, abs(f)), .02);
+        // Optional heterochromia for Siberian Husky (ice blue + warm amber)
+        float3 eyeCol = (u.fx.z > 0.5 && l >= 0.0) ? float3(0.90, 0.63, 0.22) : u.eye.rgb;
         if (abs(l) < 1) {
             int mode = int(u.p1.z);
             float open = u.p1.w;
@@ -173,21 +235,25 @@ float4 shade(float2 at) {
             if (mode == 0) {
                 float2 g = float2(e.x, e.y / lerp(.4, 1.0, open));
                 float r = length(g);
-                col = lerp(col, u.eye.rgb, cover(r - 1, fw));
-                col = lerp(col, u.pupil.rgb, cover(r - u.p3.y, fw));
-                float gl = u.p3.y > .8 ? .24 : .15;
+                col = lerp(col, u.pupil.rgb, cover(r - 1.08, fw)); // crisp Husky eyeliner
+                col = lerp(col, eyeCol, cover(r - 0.94, fw));
+                col = lerp(col, u.pupil.rgb, cover(r - u.p3.y * 0.92, fw));
+                float gl = u.p3.y > .8 ? .24 : .18;
                 col = lerp(col, (float3)(1), cover(length(g - float2(-.24, .30)) - gl, fw));
             } else if (mode == 3) {
+                // High-contrast spinning dizzy spiral eyes
                 float r = length(e);
                 float a = atan2(e.y, e.x) / 6.28318 * (l > 0 ? 1 : -1);
-                float sp = abs(frac(r * 2.1 - a - u.view.w * 1.5) - .5) * 2;
-                col = lerp(col, u.eye.rgb, cover(r - 1.05, fw) * smoothstep(.35, .6, sp));
+                float sp = abs(frac(r * 2.3 - a - u.view.w * 2.2) - .5) * 2;
+                col = lerp(col, float3(1.0, 0.97, 0.88), cover(r - 1.12, fw));
+                col = lerp(col, float3(0.12, 0.14, 0.18), cover(r - 1.06, fw) * smoothstep(.32, .56, sp));
             } else {
                 float sg = mode == 1 ? 1 : -1;
-                float2 g = float2(e.x, (e.y * sg + .45));
-                float arc = max(abs(length(g) - 1) - .17, -(g.y - .25));
-                float3 ec = dot(abs(u.eye.rgb - u.fur.rgb), (float3)(1)) > .5 && u.p3.y < .8 ? u.eye.rgb : u.pupil.rgb;
-                if (dot(abs(ec - u.fur.rgb), (float3)(1)) < .3) ec = u.eye.rgb;
+                float2 g = float2(e.x, (e.y * sg + .38));
+                float arc = max(abs(length(g) - 0.92) - .23, -(g.y - .18));
+                float3 ec = (dot(abs(u.eye.rgb - u.fur.rgb), (float3)(1)) > .5 && u.p3.y < .8) ? eyeCol : u.pupil.rgb;
+                if (dot(abs(ec - u.fur.rgb), (float3)(1)) < .3) ec = u.pupil.rgb;
+                if (u.p3.z == 5) ec = float3(0.08, 0.11, 0.16);
                 col = lerp(col, ec, cover(arc, fw));
             }
         }
@@ -212,22 +278,74 @@ float4 shade(float2 at) {
         }
     }
 
-    if ((u.p2.z > 0 || u.p3.z == 1 || u.p3.z == 4) && isHead && vF.z > -.25) {
-        float reach = u.p3.z == 1 ? 1.34 : (u.p3.z == 4 ? 1.36 : (u.p3.z == 3 ? 1.12 : .97));
+    if ((u.p2.z > 0 || u.p3.z == 1 || u.p3.z == 4 || u.p3.z == 5) && isHead && vF.z > -.25) {
+        float reach = u.p3.z == 1 ? 1.34 : (u.p3.z == 4 ? 1.36 : (u.p3.z == 5 ? 1.18 : (u.p3.z == 3 ? 1.12 : .97)));
         float2 c = u.headC.xy + (vF.xy * reach - vU.xy * (reach > 1.05 ? .24 : .26)) * u.headC.w;
         float2 g = (p - c) / u.headC.w;
-        float3 nc = reach > 1.05 ? float3(.1, .07, .07) : float3(.93, .50, .55);
-        float w2 = (reach > 1.05 ? .15 : .085) * max(.55, abs(vF.z));
+        float3 nc = (reach > 1.05) ? float3(.09, .09, .11) : float3(.93, .50, .55);
+        float w2 = (reach > 1.05 ? .16 : .085) * max(.55, abs(vF.z));
         float h2 = reach > 1.05 ? .11 : .06;
         col = lerp(col, nc, cover((length(g / float2(w2, h2)) - 1) * h2, aa / u.headC.w));
     }
 
     float inside = cover(D, aa), ow = u.p1.y, rim = cover(D - ow, aa);
     float shadow = u.p3.x * (.85 * smoothstep(9.0, -12.0, S) + .75 * smoothstep(8.0, -5.0, contact));
-    float halo = .10 * smoothstep(ow + 3.5, ow, D);
+    float halo = u.fx.w * smoothstep(ow + 2.5, ow, D);
     float4 c = float4(0, 0, 0, max(shadow, halo));
     c = c * (1 - rim) + float4(u.outline.rgb, 1) * rim;
     c = c * (1 - inside) + float4(col, 1) * inside;
+
+    // --- Diegetic floating state FX (zero extra OS windows!) ---
+    int fxKind = int(u.fx.x + 0.5);
+    float ft = u.fx.y;
+    float2 anchor = u.headC.xy + float2(0.0, u.headC.w * 1.45);
+    if (fxKind == 1) {
+        // Sleep: rising crisp Z + z
+        float p1 = frac(ft * 0.45);
+        float p2 = frac(ft * 0.45 + 0.5);
+        float2 c1 = anchor + float2(16.0 + sin(p1 * 6.28) * 5.0, p1 * 48.0);
+        float2 c2 = anchor + float2(26.0 + sin(p2 * 6.28 + 1.5) * 4.0, p2 * 44.0 + 4.0);
+        float dz1 = sdZ(p - c1, 9.0 + p1 * 4.0);
+        float dz2 = sdZ(p - c2, 6.5 + p2 * 3.0);
+        float a1 = sin(p1 * 3.14159);
+        float a2 = sin(p2 * 3.14159);
+        c = over(c, float3(0.14, 0.22, 0.34), cover(dz1 - 1.8, aa) * a1 * 0.9);
+        c = over(c, float3(0.55, 0.78, 1.00), cover(dz1, aa) * a1);
+        c = over(c, float3(0.14, 0.22, 0.34), cover(dz2 - 1.5, aa) * a2 * 0.9);
+        c = over(c, float3(0.75, 0.89, 1.00), cover(dz2, aa) * a2);
+    } else if (fxKind == 2) {
+        // Dizzy: 3 orbiting golden 4-point stars circling above the head!
+        float2 sc = u.headC.xy + float2(0.0, u.headC.w * 1.05);
+        [unroll] for (int k = 0; k < 3; k++) {
+            float ang = ft * 4.2 + k * 2.09439;
+            float2 sp = sc + float2(cos(ang) * 32.0, sin(ang) * 10.0 + 6.0);
+            float dStar = sdStar4(p - sp, 7.5 + sin(ang) * 1.5);
+            c = over(c, float3(0.24, 0.16, 0.05), cover(dStar - 1.8, aa));
+            c = over(c, float3(1.00, 0.84, 0.20), cover(dStar, aa));
+        }
+    } else if (fxKind == 3) {
+        // Purr / Happy: 2 rising rose hearts
+        float p1 = frac(ft * 0.75);
+        float p2 = frac(ft * 0.75 + 0.5);
+        float2 h1 = anchor + float2(-14.0 + sin(p1 * 6.28) * 6.0, p1 * 44.0);
+        float2 h2 = anchor + float2(14.0 + sin(p2 * 6.28 + 1.0) * 6.0, p2 * 40.0 + 6.0);
+        float dh1 = sdHeart(p - h1, 10.0);
+        float dh2 = sdHeart(p - h2, 8.0);
+        float a1 = sin(p1 * 3.14159);
+        float a2 = sin(p2 * 3.14159);
+        c = over(c, float3(0.32, 0.08, 0.14), cover(dh1 - 1.6, aa) * a1 * 0.9);
+        c = over(c, float3(0.96, 0.34, 0.48), cover(dh1, aa) * a1);
+        c = over(c, float3(0.32, 0.08, 0.14), cover(dh2 - 1.4, aa) * a2 * 0.9);
+        c = over(c, float3(1.00, 0.52, 0.62), cover(dh2, aa) * a2);
+    } else if (fxKind == 4) {
+        // Click / Paw-tap expanding ripple ring near the paws
+        float prog = clamp(ft / 0.38, 0.0, 1.0);
+        float2 rc = float2(120.0, 56.0);
+        float ringR = 14.0 + prog * 34.0;
+        float dr = abs(length((p - rc) * float2(1.0, 1.8)) - ringR) - 2.4 * (1.0 - prog);
+        c = over(c, float3(0.30, 0.78, 1.00), cover(dr, aa) * (1.0 - prog) * 0.85);
+    }
+
     return c;
 }
 
