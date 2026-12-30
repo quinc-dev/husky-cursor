@@ -38,7 +38,7 @@ const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_VALUE: &str = "HuskySuite";
 
 const CW: i32 = 472;
-const CH: i32 = 576;
+const CH: i32 = 626;
 const PAD: i32 = 24;
 const INNER: i32 = CW - PAD * 2;
 
@@ -113,6 +113,7 @@ enum Action {
     SetPreset(&'static str),
     SetPointer(&'static str),
     SetSize(u32),
+    SetFps(u32),
     ToggleSleep,
     ToggleHideTyping,
     ToggleSound,
@@ -197,12 +198,15 @@ impl HubState {
         for (r, (lbl, sz)) in row_rects(380, 30, 4, 6).into_iter().zip([("45%", 45u32), ("62%", 62u32), ("78%", 78u32), ("94%", 94u32)]) {
             b.push(Button { rect: r, label: lbl, action: Action::SetSize(sz), kind: BtnKind::Segment, active: (self.cfg.size - sz as f64).abs() < 6.0 });
         }
-        let tr = row_rects(422, 30, 3, 6);
+        for (r, (lbl, fps)) in row_rects(422, 30, 3, 6).into_iter().zip([("60 FPS", 60u32), ("90 FPS", 90u32), ("120 FPS", 120u32)]) {
+            b.push(Button { rect: r, label: lbl, action: Action::SetFps(fps), kind: BtnKind::Segment, active: self.cfg.active_fps == fps });
+        }
+        let tr = row_rects(464, 30, 3, 6);
         b.push(Button { rect: tr[0], label: "Auto Sleep", action: Action::ToggleSleep, kind: BtnKind::Toggle, active: self.cfg.allow_sleep });
         b.push(Button { rect: tr[1], label: "Hide Typing", action: Action::ToggleHideTyping, kind: BtnKind::Toggle, active: self.cfg.hide_while_typing });
         b.push(Button { rect: tr[2], label: "Sound FX", action: Action::ToggleSound, kind: BtnKind::Toggle, active: self.cfg.sound_enabled });
 
-        let fy = 498;
+        let fy = 544;
         let w_startup = 172;
         let gap = 8;
         let w_other = (INNER - w_startup - gap * 2) / 2;
@@ -399,6 +403,10 @@ fn exec_action(st: &mut HubState, action: Action) {
             st.cfg.size = sz as f64;
             st.cfg.save().map(|_| format!("Size: {sz}%"))
         }
+        Action::SetFps(fps) => {
+            st.cfg.active_fps = fps;
+            st.cfg.save().map(|_| format!("Framerate: {fps} FPS"))
+        }
         Action::ToggleSleep => {
             st.cfg.allow_sleep = !st.cfg.allow_sleep;
             st.cfg.save().map(|_| if st.cfg.allow_sleep { "Auto Sleep ON" } else { "Auto Sleep OFF" }.into())
@@ -502,7 +510,7 @@ unsafe fn render_into_dc(mem_dc: HDC, bits: *mut c_void, st: &HubState) {
     }
 
     blit_icon(buf, CW, CH, PAD, 20);
-    for y in [70, 224, 474] {
+    for y in [70, 224, 520] {
         for x in PAD..(CW - PAD) {
             blend_px(buf, CW, CH, x, y, palette::HAIRLINE, 1.0);
         }
@@ -561,7 +569,7 @@ unsafe fn render_into_dc(mem_dc: HDC, bits: *mut c_void, st: &HubState) {
 
     SelectObject(mem_dc, f_sec);
     SetTextColor(mem_dc, rgb(palette::MUTED));
-    for (label, y) in [("OUTFIT", 236), ("POINTER TOY", 298), ("SIZE & BEHAVIOR", 360)] {
+    for (label, y) in [("OUTFIT", 236), ("POINTER TOY", 298), ("SIZE, FPS & BEHAVIOR", 360)] {
         let mut r = RECT { left: PAD, top: y, right: CW - PAD, bottom: y + 16 };
         let mut w = wide(label);
         DrawTextW(mem_dc, &mut w, &mut r, fl);
@@ -584,7 +592,7 @@ unsafe fn render_into_dc(mem_dc: HDC, bits: *mut c_void, st: &HubState) {
 
     SelectObject(mem_dc, f_sub);
     SetTextColor(mem_dc, rgb(palette::MUTED));
-    let mut r = RECT { left: PAD, top: 540, right: CW - PAD, bottom: 562 };
+    let mut r = RECT { left: PAD, top: 588, right: CW - PAD, bottom: 610 };
     let mut txt = wide(&st.status_line);
     DrawTextW(mem_dc, &mut txt, &mut r, fl);
 

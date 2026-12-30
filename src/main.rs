@@ -31,6 +31,11 @@ use windows::Win32::Foundation::{GetLastError, CloseHandle, ERROR_ALREADY_EXISTS
 use windows::Win32::System::Threading::{CreateEventW, CreateMutexW, WaitForSingleObject};
 
 fn main() {
+    // Razor-sharp Per-Monitor DPI v2 rendering on 125% / 150% / 200% displays (zero blurry bitmap stretch!).
+    unsafe {
+        use windows::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
+        let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    }
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--self-test") {
         if let Err(e) = run_self_test() {
