@@ -6,3 +6,5 @@
 *.zip
 .env*
 .image_audit_cache.json
+__pycache__/
+*.pyc

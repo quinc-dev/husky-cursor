@@ -3,7 +3,6 @@ members = [
     ".",
     "crates/husky-tokens",
     "crates/husky-sounds",
-    "crates/husky-theme-pack",
     "crates/husky-icons",
     "crates/husky-hub",
 ]

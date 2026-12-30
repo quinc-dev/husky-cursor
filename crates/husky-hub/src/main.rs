@@ -32,7 +32,7 @@ const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_VALUE: &str = "HuskyCursor";
 
 const CW: i32 = 468;
-const CH: i32 = 468;
+const CH: i32 = 396;
 const PAD: i32 = 24;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -41,8 +41,6 @@ enum Action {
     CursorStop,
     SoundsApply,
     SoundsRestore,
-    ThemeApply,
-    ThemeRestore,
     IconsApply,
     IconsRestore,
     ToggleStartup,
@@ -68,7 +66,6 @@ struct Button {
 
 struct HubState {
     sounds_on: bool,
-    theme_on: bool,
     icons_on: bool,
     startup_on: bool,
     status_line: String,
@@ -80,7 +77,6 @@ impl HubState {
     fn new() -> Self {
         let mut s = Self {
             sounds_on: false,
-            theme_on: false,
             icons_on: false,
             startup_on: false,
             status_line: "Ready — all modules are standalone and reversible.".into(),
@@ -93,29 +89,25 @@ impl HubState {
 
     fn refresh(&mut self) {
         self.sounds_on = query_module_applied("husky-sounds.exe");
-        self.theme_on = query_module_applied("husky-theme-pack.exe");
         self.icons_on = query_module_applied("husky-icons.exe");
         self.startup_on = is_startup_enabled();
         self.rebuild_buttons();
     }
 
     fn rebuild_buttons(&mut self) {
-        let mut b = Vec::with_capacity(11);
+        let mut b = Vec::with_capacity(9);
         let right = CW - PAD;
-        let row_y = [96, 168, 240, 312];
-        // Action button pairs aligned flush right (zero nested card chrome!)
-        let pairs: [(Action, Action, &'static str, &'static str); 4] = [
+        let row_y = [96, 168, 240];
+        let pairs: [(Action, Action, &'static str, &'static str); 3] = [
             (Action::CursorStart, Action::CursorStop, "Launch", "Stop"),
             (Action::SoundsApply, Action::SoundsRestore, "Apply", "Restore"),
-            (Action::ThemeApply, Action::ThemeRestore, "Apply", "Restore"),
             (Action::IconsApply, Action::IconsRestore, "Apply", "Restore"),
         ];
         for (&y, &(a1, a2, l1, l2)) in row_y.iter().zip(pairs.iter()) {
             b.push(Button { rect: [right - 156, y, 74, 30], label: l1, action: a1, kind: BtnKind::Primary, active: false });
             b.push(Button { rect: [right - 76, y, 76, 30], label: l2, action: a2, kind: BtnKind::Ghost, active: false });
         }
-        // Footer row: Start with Windows | Export Packs | Open Folder
-        let fy = 396;
+        let fy = 324;
         let gap = 8;
         let inner = CW - PAD * 2;
         let w_startup = 176;
@@ -263,8 +255,6 @@ fn exec_action(st: &mut HubState, action: Action) {
         },
         Action::SoundsApply => run_module("husky-sounds.exe", &["apply"]),
         Action::SoundsRestore => run_module("husky-sounds.exe", &["restore"]),
-        Action::ThemeApply => run_module("husky-theme-pack.exe", &["apply"]),
-        Action::ThemeRestore => run_module("husky-theme-pack.exe", &["restore"]),
         Action::IconsApply => run_module("husky-icons.exe", &["apply"]),
         Action::IconsRestore => run_module("husky-icons.exe", &["restore"]),
         Action::ToggleStartup => {
@@ -276,11 +266,10 @@ fn exec_action(st: &mut HubState, action: Action) {
         Action::ExportAll => {
             let base = suite_root().unwrap_or_else(|_| PathBuf::from(".")).join("exports");
             let r1 = run_module("husky-sounds.exe", &["export", "--out", &base.join("sounds").to_string_lossy()]);
-            let r2 = run_module("husky-theme-pack.exe", &["export", "--out", &base.join("theme").to_string_lossy()]);
-            let r3 = run_module("husky-icons.exe", &["export", "--out", &base.join("icons").to_string_lossy()]);
-            match (r1, r2, r3) {
-                (Ok(_), Ok(_), Ok(_)) => Ok(format!("Exported packs -> {}", base.display())),
-                (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => Err(e),
+            let r2 = run_module("husky-icons.exe", &["export", "--out", &base.join("icons").to_string_lossy()]);
+            match (r1, r2) {
+                (Ok(_), Ok(_)) => Ok(format!("Exported packs -> {}", base.display())),
+                (Err(e), _) | (_, Err(e)) => Err(e),
             }
         }
         Action::OpenFolder => {
@@ -372,15 +361,15 @@ unsafe fn render_into_dc(mem_dc: HDC, bits: *mut c_void, st: &HubState) {
 
     // Header icon + crisp hairline dividers (zero boxy card borders!)
     blit_icon(buf, CW, CH, PAD, 22);
-    for y in [74, 148, 220, 292, 368] {
+    for y in [74, 148, 220, 296] {
         for x in PAD..(CW - PAD) {
             blend_px(buf, CW, CH, x, y, palette::HAIRLINE, 1.0);
         }
     }
 
     // Live status dots beside each module row
-    let row_active = [true, st.sounds_on, st.theme_on, st.icons_on];
-    for (idx, y) in [104, 176, 248, 320].iter().enumerate() {
+    let row_active = [true, st.sounds_on, st.icons_on];
+    for (idx, y) in [104, 176, 248].iter().enumerate() {
         let dot = if row_active[idx] { palette::OK_GREEN } else { (78, 88, 104) };
         fill_circle(buf, CW, CH, PAD as f32 + 5.0, *y as f32, 3.6, dot);
     }
@@ -424,11 +413,10 @@ unsafe fn render_into_dc(mem_dc: HDC, bits: *mut c_void, st: &HubState) {
     let mut t = wide("Standalone Windows modules");
     DrawTextW(mem_dc, &mut t, &mut r, fl);
 
-    let rows: [(&str, &str, i32); 4] = [
+    let rows: [(&str, &str, i32); 3] = [
         ("Husky Cursor", "Pet, custom pointer, SFX & toy throw", 92),
         ("Sound Scheme", "USB, alerts & startup chimes", 164),
-        ("Wallpaper & Theme", "Dark slate artwork & Husky.theme", 236),
-        ("Desktop Icons", "Recycle Bin bowl & This PC crest", 308),
+        ("Desktop Icons", "Recycle Bin bowl, This PC & Folder", 236),
     ];
     for (title, desc, y) in rows {
         SelectObject(mem_dc, f_row);
@@ -457,7 +445,7 @@ unsafe fn render_into_dc(mem_dc: HDC, bits: *mut c_void, st: &HubState) {
 
     SelectObject(mem_dc, f_desc);
     SetTextColor(mem_dc, rgb(palette::MUTED));
-    let mut r = RECT { left: PAD, top: 438, right: CW - PAD, bottom: 458 };
+    let mut r = RECT { left: PAD, top: 366, right: CW - PAD, bottom: 386 };
     let mut txt = wide(&st.status_line);
     DrawTextW(mem_dc, &mut txt, &mut r, fl);
 

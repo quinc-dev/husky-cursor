@@ -38,15 +38,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "husky-theme-pack"
-version = "0.9.0"
-dependencies = [
- "husky-tokens",
- "serde",
- "windows",
-]
-
-[[package]]
 name = "husky-tokens"
 version = "0.9.0"
 dependencies = [

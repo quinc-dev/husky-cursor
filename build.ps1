@@ -18,11 +18,11 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $bins = @(
     "husky-cursor.exe",
     "husky-sounds.exe",
-    "husky-theme-pack.exe",
     "husky-icons.exe",
     "husky-hub.exe"
 )
 Remove-Item (Join-Path (Get-Location) "dist\cat-cursor-win.exe") -Force -ErrorAction SilentlyContinue
+Remove-Item (Join-Path (Get-Location) "dist\husky-theme-pack.exe") -Force -ErrorAction SilentlyContinue
 foreach ($b in $bins) {
     $src = Join-Path $env:CARGO_TARGET_DIR "release\$b"
     $dst = Join-Path (Get-Location) "dist\$b"
