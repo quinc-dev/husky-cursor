@@ -79,29 +79,29 @@ pub struct Pose {
 
 impl Pose {
     pub const fn rest() -> Self {
-        // Low, plump plush Husky proportions: chubby sausage torso, short stubby paws, big cozy head.
+        // One continuous soft plush bean silhouette: head sits flush into plump shoulders.
         Self {
-            hip: V3::new(-22.0, 0.0, 21.0),
-            chest: V3::new(10.0, 0.0, 22.0),
-            head: V3::new(24.0, 0.0, 38.0),
-            fl: V3::new(15.0, 10.5, 4.5),
-            fr: V3::new(15.0, -10.5, 4.5),
-            hl: V3::new(-23.0, 10.5, 4.5),
-            hr: V3::new(-23.0, -10.5, 4.5),
+            hip: V3::new(-20.0, 0.0, 20.0),
+            chest: V3::new(8.0, 0.0, 21.0),
+            head: V3::new(20.0, 0.0, 28.0),
+            fl: V3::new(14.0, 11.0, 4.5),
+            fr: V3::new(14.0, -11.0, 4.5),
+            hl: V3::new(-21.0, 11.0, 4.5),
+            hr: V3::new(-21.0, -11.0, 4.5),
             tail_base: V3::new(-14.0, 0.0, 3.0),
             head_yaw: 0.0,
-            head_pitch: 0.14,
+            head_pitch: 0.08,
             head_roll: 0.0,
             ear_back: 0.0,
-            tail_up: 0.48,
+            tail_up: 0.45,
             tail_curl: 0.08,
             tail_side: 0.0,
             tail_side_curl: 0.0,
             roll_x: 0.0,
             roll_y: 0.0,
             lift: 0.0,
-            hip_r: 17.5,
-            chest_r: 17.0,
+            hip_r: 18.0,
+            chest_r: 18.2,
             eye_open: 1.0,
             mouth: 0.0,
             tuck: 0.0,
@@ -577,58 +577,58 @@ impl Animator {
     fn run(&self, p: &mut Pose) {
         let w = self.phase * 2.0 * PI;
         let (s, c) = (w.sin(), w.cos());
-        p.hip = V3::new(-22.0 - s * 3.0, 0.0, 20.0 + c * 3.5);
-        p.chest = V3::new(11.0 + s * 3.0, 0.0, 21.0 - c * 2.5);
-        p.head = V3::new(26.0 + s * 2.5, 0.0, 35.0 - c * 2.0);
-        p.lift = s.max(0.0) * 6.5;
-        p.fl = V3::new(16.0 + s * 15.0, 10.0, 4.5 + c.max(0.0) * 7.0);
-        p.fr = V3::new(16.0 + (w - 0.5).sin() * 15.0, -10.0, 4.5 + (w - 0.5).cos().max(0.0) * 7.0);
-        p.hl = V3::new(-21.0 - s * 15.0, 10.0, 4.5 + (-c).max(0.0) * 6.0);
-        p.hr = V3::new(-21.0 - (w - 0.4).sin() * 15.0, -10.0, 4.5 + (-(w - 0.4).cos()).max(0.0) * 6.0);
-        p.squash = s * 0.05;
-        p.tail_up = 0.45 + c * 0.18;
-        p.tail_curl = 0.05 + s * 0.05;
+        p.hip = V3::new(-20.0 - s * 3.0, 0.0, 19.5 + c * 3.0);
+        p.chest = V3::new(9.0 + s * 3.0, 0.0, 20.5 - c * 2.2);
+        p.head = V3::new(21.5 + s * 2.0, 0.0, 27.0 - c * 1.8);
+        p.lift = s.max(0.0) * 6.0;
+        p.fl = V3::new(15.0 + s * 14.0, 10.5, 4.5 + c.max(0.0) * 6.5);
+        p.fr = V3::new(15.0 + (w - 0.5).sin() * 14.0, -10.5, 4.5 + (w - 0.5).cos().max(0.0) * 6.5);
+        p.hl = V3::new(-19.5 - s * 14.0, 10.5, 4.5 + (-c).max(0.0) * 5.5);
+        p.hr = V3::new(-19.5 - (w - 0.4).sin() * 14.0, -10.5, 4.5 + (-(w - 0.4).cos()).max(0.0) * 5.5);
+        p.squash = s * 0.045;
+        p.tail_up = 0.45 + c * 0.16;
+        p.tail_curl = 0.05 + s * 0.04;
         p.tail_wave = 0.18;
-        p.ear_back = 0.30;
+        p.ear_back = 0.25;
     }
 
     fn sit(&self, p: &mut Pose) {
         let b = (self.time * 2.1).sin();
-        p.hip = V3::new(-14.0, 0.0, 15.0);
-        p.chest = V3::new(6.0, 0.0, 26.0 + b * 0.5);
-        p.head = V3::new(16.0, 0.0, 44.0 + b * 0.8);
-        p.hip_r = 18.5 + b * 0.2;
-        p.chest_r = 16.5;
-        p.fl = V3::new(15.0, 10.0, 4.5);
-        p.fr = V3::new(15.0, -10.0, 4.5);
-        p.hl = V3::new(-4.0, 12.0, 4.5);
-        p.hr = V3::new(-4.0, -12.0, 4.5);
-        p.tail_base = V3::new(-14.0, 0.0, -5.0);
-        p.tail_up = 0.15;
+        p.hip = V3::new(-14.0, 0.0, 16.0);
+        p.chest = V3::new(5.0, 0.0, 22.0 + b * 0.5);
+        p.head = V3::new(15.0, 0.0, 32.0 + b * 0.7);
+        p.hip_r = 18.8 + b * 0.2;
+        p.chest_r = 18.0;
+        p.fl = V3::new(14.0, 10.5, 4.5);
+        p.fr = V3::new(14.0, -10.5, 4.5);
+        p.hl = V3::new(-6.0, 12.0, 4.5);
+        p.hr = V3::new(-6.0, -12.0, 4.5);
+        p.tail_base = V3::new(-14.0, 0.0, -4.0);
+        p.tail_up = 0.20;
         p.tail_curl = 0.08;
-        p.tail_side = 0.72 + (self.time * 0.9).sin() * 0.14;
+        p.tail_side = 0.68 + (self.time * 0.9).sin() * 0.14;
         p.tail_wave = 0.0;
     }
 
     fn loaf(&self, p: &mut Pose) {
         let b = (self.time * 1.6).sin();
-        // Flat cuddly plush-pillow sprawl just like the photo!
-        p.hip = V3::new(-21.0, 0.0, 14.0 + b * 0.6);
-        p.chest = V3::new(9.0, 0.0, 14.0 + b * 0.3);
-        p.head = V3::new(23.0, 1.5, 22.0 + b * 0.5);
-        p.hip_r = 17.5 + b * 0.4;
-        p.chest_r = 17.0;
-        p.fl = V3::new(20.0, 12.0, 4.0);
-        p.fr = V3::new(20.0, -12.0, 4.0);
-        p.hl = V3::new(-19.0, 12.0, 4.0);
-        p.hr = V3::new(-19.0, -12.0, 4.0);
-        p.head_pitch = 0.05;
-        p.head_roll = 0.10;
-        p.tail_base = V3::new(-14.0, 0.0, -3.0);
+        // Cozy flat plush sprawl: head rests smoothly on front paws!
+        p.hip = V3::new(-19.0, 0.0, 14.5 + b * 0.5);
+        p.chest = V3::new(7.0, 0.0, 15.0 + b * 0.3);
+        p.head = V3::new(19.5, 1.0, 20.5 + b * 0.4);
+        p.hip_r = 18.0 + b * 0.3;
+        p.chest_r = 18.0;
+        p.fl = V3::new(18.0, 12.0, 4.0);
+        p.fr = V3::new(18.0, -12.0, 4.0);
+        p.hl = V3::new(-17.0, 12.0, 4.0);
+        p.hr = V3::new(-17.0, -12.0, 4.0);
+        p.head_pitch = 0.02;
+        p.head_roll = 0.08;
+        p.tail_base = V3::new(-14.0, 0.0, -2.5);
         p.tail_up = 0.22;
         p.tail_curl = 0.04;
-        p.tail_side = 0.75;
-        p.tail_side_curl = 0.25;
+        p.tail_side = 0.65;
+        p.tail_side_curl = 0.22;
         p.tail_wave = 0.0;
     }
 

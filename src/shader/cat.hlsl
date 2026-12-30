@@ -202,9 +202,9 @@ float4 shade(float2 at) {
             }
         }
         col = lerp(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
-        // Optional iconic soft black plush shirt band on torso (part == 0)
-        if (pat == 6 && u.p3.w > 0.5 && (part == 0 || (part == 1 && T < 0.28))) {
-            float shirtMask = (part == 0) ? (smoothstep(0.05, 0.14, T) * smoothstep(0.95, 0.85, T)) : 1.0;
+        // Optional iconic soft black plush shirt band on mid-torso ONLY (never chops across the neck!)
+        if (pat == 6 && u.p3.w > 0.5 && part == 0) {
+            float shirtMask = smoothstep(0.08, 0.16, T) * smoothstep(0.86, 0.76, T);
             col = lerp(col, u.acc.rgb, shirtMask);
         }
         if (u.p3.z == 1 && part == 7) col = u.inner.rgb;
@@ -223,13 +223,14 @@ float4 shade(float2 at) {
     col *= lerp(float3(.93, .91, .89), (float3)(1), smoothstep(-3.0, -.6, (p.y - u.headC.y) / u.headC.w));
 
     if (!isHead && part != 8 && part < 10 && headZ > best && dh > 0) {
-        col = lerp(col, u.lineC.rgb, cover(abs(dh - .5) - .3, aa) * .80 * smoothstep(.12, .4, vF.z) * smoothstep(-.35, .75, dot(normalize(p - u.headC.xy), normalize(float2(-vF.x, -.45)))));
+        float creaseAmt = (u.p3.z == 5) ? 0.22 : 0.80;
+        col = lerp(col, u.lineC.rgb, cover(abs(dh - .5) - .3, aa) * creaseAmt * smoothstep(.12, .4, vF.z) * smoothstep(-.35, .75, dot(normalize(p - u.headC.xy), normalize(float2(-vF.x, -.45)))));
     }
     if (part < 8 && !isHead && legZ + 2 > best && dl < 2) {
         col = lerp(col, u.lineC.rgb, cover(abs(dl - .4) - .25, aa) * .50);
     }
 
-    if (isHead && hh > 0 && f > 0) {
+    if (isHead && hh > 0 && f > 0 && part == 2) {
         float es = .245 * u.p2.w, ex = .43;
         float2 e = float2(abs(l) - ex, uu - .03) / es;
         float fw = max(aa / u.headC.w / es * 1.1 / max(.3, abs(f)), .02);
@@ -246,8 +247,6 @@ float4 shade(float2 at) {
                     // Rounded almond base
                     float dEye = length(float2(eg.x * 0.85, eg.y * 1.15)) - 1.02;
                     // Diagonal slanted upper eyelid dipping toward the nose bridge!
-                    float lid = eg.y - (0.08 + abs(e.x + 0.55) * 0.38 - 0.16);
-                    // Wait: e.x is already mirrored via abs(l); positive e.x is outer edge, negative e.x is inner bridge.
                     float slant = eg.y - (0.14 + e.x * 0.44);
                     float dShape = max(dEye, slant);
                     float dRim = abs(dShape) - 0.10;
@@ -310,19 +309,19 @@ float4 shade(float2 at) {
     }
 
     if ((u.p2.z > 0 || u.p3.z == 1 || u.p3.z == 4 || u.p3.z == 5) && isHead && vF.z > -.25) {
-        float reach = u.p3.z == 1 ? 1.34 : (u.p3.z == 4 ? 1.36 : (u.p3.z == 5 ? 1.15 : (u.p3.z == 3 ? 1.12 : .97)));
-        float2 c = u.headC.xy + (vF.xy * reach - vU.xy * (u.p3.z == 5 ? .20 : (reach > 1.05 ? .24 : .26))) * u.headC.w;
+        float reach = u.p3.z == 1 ? 1.34 : (u.p3.z == 4 ? 1.36 : (u.p3.z == 5 ? 0.98 : (u.p3.z == 3 ? 1.12 : .97)));
+        float2 c = u.headC.xy + (vF.xy * reach - vU.xy * (u.p3.z == 5 ? .24 : (reach > 1.05 ? .24 : .26))) * u.headC.w;
         float2 g = (p - c) / u.headC.w;
-        float3 nc = (reach > 1.05) ? float3(.08, .08, .10) : float3(.93, .50, .55);
-        float w2 = (u.p3.z == 5 ? .23 : (reach > 1.05 ? .16 : .085)) * max(.55, abs(vF.z));
-        float h2 = u.p3.z == 5 ? .17 : (reach > 1.05 ? .11 : .06);
+        float3 nc = (reach > 1.05 || u.p3.z == 5) ? float3(.08, .08, .10) : float3(.93, .50, .55);
+        float w2 = (u.p3.z == 5 ? .20 : (reach > 1.05 ? .16 : .085)) * max(.62, abs(vF.z));
+        float h2 = u.p3.z == 5 ? .15 : (reach > 1.05 ? .11 : .06);
         col = lerp(col, nc, cover((length(g / float2(w2, h2)) - 1) * h2, aa / u.headC.w));
-        if (u.p3.z == 5) {
-            // Cute grumpy inverted-T plush mouth line directly under the big button nose!
-            float2 mq = float2(dot(g, vL.xy), dot(g, vU.xy));
-            float philtrum = sdSegment(mq, float2(0.0, -0.14), float2(0.0, -0.34)) - 0.022;
-            float frownL = sdSegment(mq, float2(0.0, -0.34), float2(-0.18, -0.44)) - 0.022;
-            float frownR = sdSegment(mq, float2(0.0, -0.34), float2(0.18, -0.44)) - 0.022;
+        if (u.p3.z == 5 && vF.z > 0.12) {
+            // Orthonormal screen-aligned grumpy inverted-T mouth (never twists or skews!)
+            float philtrum = sdSegment(g, float2(0.0, -0.14), float2(0.0, -0.32)) - 0.022;
+            float mw = 0.16 * max(0.35, abs(vF.z));
+            float frownL = sdSegment(g, float2(0.0, -0.32), float2(-mw, -0.40)) - 0.022;
+            float frownR = sdSegment(g, float2(0.0, -0.32), float2(mw, -0.40)) - 0.022;
             float dMouth = min(philtrum, min(frownL, frownR));
             col = lerp(col, float3(0.09, 0.10, 0.13), cover(dMouth, aa / u.headC.w));
         }

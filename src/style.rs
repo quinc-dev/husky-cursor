@@ -90,7 +90,7 @@ impl Default for Style {
 }
 
 impl Style {
-    /// Baby Plush Husky: extra chubby low body, huge round grumpy head, stubby round white paws.
+    /// Baby Plush Husky: ONE cohesive soft rounded bean (no detached lollipop head!).
     pub fn husky_baby() -> Self {
         Self {
             id: "husky_baby".into(),
@@ -98,37 +98,37 @@ impl Style {
             animal: Animal::Husky,
             pattern: Pattern::Husky,
             fur: "7E858E".into(),       // soft plush wolf-gray
-            fur2: "F4F5F7".into(),      // plush snow-white muzzle, cheeks, brows, paws, tail
+            fur2: "F4F5F7".into(),      // snow-white snout, cheeks, brows, paws, belly, tail
             eye: "2B90E6".into(),       // vivid Husky blue
             pupil: "11151B".into(),
             pupil_size: 0.56,
-            eye_size: 1.18,
-            outline: "23272E".into(),   // sleek thin dark charcoal seam
-            outline_width: 0.36,
-            inner: "DCDDDE".into(),     // soft pale gray inner ear
+            eye_size: 1.12,
+            outline: "23272E".into(),   // crisp thin dark charcoal seam
+            outline_width: 0.34,
+            inner: "DFE1E5".into(),     // soft pale gray inner ear
             nose: true,
             heterochromia: false,
             accessory: Accessory::Collar,
-            accessory_color: "1D2026".into(), // iconic black plush shirt band
-            chub: 1.18,
-            head: 1.24,
-            ears: 0.92,
-            tail: 0.85,
-            fluff: 1.65,
+            accessory_color: "1E2229".into(), // plush shirt starting softly behind shoulders
+            chub: 1.16,
+            head: 1.08,                 // integrated into plump shoulders — NOT a giant pasted-on ball!
+            ears: 0.90,
+            tail: 0.80,
+            fluff: 1.55,
         }
     }
 
-    /// Adult Plush Husky: longer sausage body, balanced head, taller plush ears, sweeping tail.
+    /// Adult Plush Husky: longer plush sausage body, taller ears, longer sweeping tail.
     pub fn husky_adult() -> Self {
         Self {
             id: "husky_adult".into(),
             name: "Adult Husky".into(),
             chub: 1.08,
-            head: 1.04,
-            ears: 1.08,
-            tail: 1.15,
-            fluff: 1.85,
-            eye_size: 1.05,
+            head: 0.98,
+            ears: 1.10,
+            tail: 1.18,
+            fluff: 1.80,
+            eye_size: 1.00,
             pupil_size: 0.52,
             outline_width: 0.34,
             ..Self::husky_baby()

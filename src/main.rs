@@ -266,16 +266,16 @@ fn run_self_test() -> Result<(), String> {
     let out_dir = PathBuf::from(".");
     let mut surface = Surface::new(240, 230)?;
 
-    let cases: [(&str, &str, Act, f32); 6] = [
-        ("husky_baby", "baby_idle", Act::Idle, 0.5),
-        ("husky_adult", "adult_walk", Act::Walk, 0.35),
-        ("husky_baby", "baby_click", Act::LeftPaw, 0.14),
-        ("husky_baby", "baby_purr", Act::Purr, 0.7),
-        ("husky_adult", "adult_dizzy", Act::Fall, 1.2),
-        ("husky_baby", "baby_sleep", Act::Sleep, 1.2),
+    let cases: [(&str, &str, Act, f32, f32); 6] = [
+        ("husky_baby", "baby_front", Act::Idle, 0.5, -1.75),
+        ("husky_baby", "baby_side", Act::Idle, 0.5, -3.05),
+        ("husky_adult", "adult_walk", Act::Walk, 0.35, -2.1),
+        ("husky_baby", "baby_purr", Act::Purr, 0.7, -1.8),
+        ("husky_adult", "adult_dizzy", Act::Fall, 1.2, -2.1),
+        ("husky_baby", "baby_sleep", Act::Sleep, 1.2, -2.1),
     ];
 
-    for (preset, label, act, seek) in cases {
+    for (preset, label, act, seek, base_heading) in cases {
         let style = Style::by_id(preset);
         let mut f = Follower::default();
         f.trigger_state(act);
@@ -288,7 +288,7 @@ fn run_self_test() -> Result<(), String> {
         let rig = Rig::build(
             &f.anim.pose,
             &style,
-            -2.1 + f.anim.spin(),
+            base_heading + f.anim.spin(),
             f.anim.eyes(),
             -1.0,
             f.anim.time,

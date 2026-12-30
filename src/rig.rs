@@ -276,10 +276,11 @@ impl<'a> Rig<'a> {
         self.hs = s.head * 1.1;
         let hs = self.hs;
 
-        let neck_end = V3::mix(p.chest, p.head, 0.6);
-        self.add(p.chest, cr * 0.92, neck_end, 13.5 * hs, Part::Neck, 9.0, Some(dorsal), 0.0, 1.0, 0.0);
+        let neck_end = V3::mix(p.chest, p.head, 0.72);
+        // Thick seamless shoulder-to-head blend so the Husky reads as ONE plump plush toy (zero pasted-on head!)
+        self.add(p.chest, cr * 0.98, neck_end, 16.2 * hs, Part::Neck, 16.0, Some(dorsal), 0.0, 1.0, 0.0);
         let rad = 19.0 * hs;
-        self.add(self.h(-1.5, 0.0, 2.0), 18.0 * hs, self.h(3.0, 0.0, -3.0), 16.0 * hs, Part::Head, 8.0, Some(self.u), 0.0, 1.0, 0.0);
+        self.add(self.h(-1.5, 0.0, 1.5), 18.4 * hs, self.h(2.5, 0.0, -2.5), 16.8 * hs, Part::Head, 14.0, Some(self.u), 0.0, 1.0, 0.0);
 
         match s.animal {
             Animal::Fox => {
@@ -289,8 +290,8 @@ impl<'a> Rig<'a> {
                 self.add(self.h(8.0, 0.0, -6.0), 10.0 * hs, self.h(19.0, 0.0, -7.0), 7.0 * hs, Part::Muzzle, 5.0, Some(self.u), 0.0, 1.0, 0.0);
             }
             Animal::Husky => {
-                // Big round puffy plush Husky snout!
-                self.add(self.h(6.0, 0.0, -5.0), 13.5 * hs, self.h(18.5, 0.0, -6.5), 11.2 * hs, Part::Muzzle, 7.0, Some(self.u), 0.0, 1.0, 0.0);
+                // Compact, round plush Husky snout (zero elongated beak distortion in side view!)
+                self.add(self.h(4.5, 0.0, -5.0), 12.2 * hs, self.h(14.0, 0.0, -6.0), 9.6 * hs, Part::Muzzle, 7.0, Some(self.u), 0.0, 1.0, 0.0);
             }
             Animal::Bear => {
                 self.add(self.h(8.0, 0.0, -6.0), 9.0 * hs, self.h(15.0, 0.0, -6.0), 7.0 * hs, Part::Muzzle, 3.0, Some(self.u), 0.0, 1.0, 0.0);
