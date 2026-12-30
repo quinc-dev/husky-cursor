@@ -290,8 +290,8 @@ impl<'a> Rig<'a> {
                 self.add(self.h(8.0, 0.0, -6.0), 10.0 * hs, self.h(19.0, 0.0, -7.0), 7.0 * hs, Part::Muzzle, 5.0, Some(self.u), 0.0, 1.0, 0.0);
             }
             Animal::Husky => {
-                // Compact, round plush Husky snout (zero elongated beak distortion in side view!)
-                self.add(self.h(4.5, 0.0, -5.0), 12.2 * hs, self.h(14.0, 0.0, -6.0), 9.6 * hs, Part::Muzzle, 7.0, Some(self.u), 0.0, 1.0, 0.0);
+                // Balanced plump plush snout with clean protrusion in side & 3/4 views
+                self.add(self.h(5.0, 0.0, -5.0), 12.0 * hs, self.h(15.5, 0.0, -6.0), 10.2 * hs, Part::Muzzle, 7.5, Some(self.u), 0.0, 1.0, 0.0);
             }
             Animal::Bear => {
                 self.add(self.h(8.0, 0.0, -6.0), 9.0 * hs, self.h(15.0, 0.0, -6.0), 7.0 * hs, Part::Muzzle, 3.0, Some(self.u), 0.0, 1.0, 0.0);

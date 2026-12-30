@@ -429,28 +429,27 @@ impl Animator {
                 p.roll_y = self.roll_angle;
             }
             Act::Fall => {
-                p.tail_up = 0.5;
-                if self.t < 0.8 {
+                p.tail_up = 0.45;
+                if self.t < 0.7 {
                     self.run(&mut p);
-                    p.head.z += 4.0;
-                } else if self.t < 2.15 {
-                    let k = (time * 9.0).sin() * 1.5;
-                    p.roll_x = PI * 0.9;
-                    p.lift = 2.0;
-                    p.hip = V3::new(-16.0, 0.0, 33.0);
-                    p.chest = V3::new(12.0, 0.0, 34.0);
-                    p.head = V3::new(34.0, 0.0, 37.0);
-                    p.head_pitch = -0.85;
-                    p.head_yaw = 0.35 * self.view_side();
-                    p.fl = V3::new(14.0 + k, 8.0, 1.0);
-                    p.fr = V3::new(10.0 - k, -8.0, 1.0);
-                    p.hl = V3::new(-20.0 - k, 8.0, 1.0);
-                    p.hr = V3::new(-16.0 + k, -8.0, 1.0);
-                    p.tail_up = 0.0;
-                    p.tail_curl = 0.02;
+                    p.head.z += 3.0;
+                } else if self.t < 2.25 {
+                    let k = (time * 8.0).sin() * 1.8;
+                    p.roll_x = PI * 0.72;
+                    p.lift = 7.0;
+                    p.hip = V3::new(-18.0, 0.0, 22.0);
+                    p.chest = V3::new(9.0, 0.0, 22.0);
+                    p.head = V3::new(22.0, 0.0, 29.0);
+                    p.head_pitch = -0.35;
+                    p.head_yaw = 0.30 * self.view_side();
+                    p.fl = V3::new(14.0 + k, 11.5, 4.0);
+                    p.fr = V3::new(12.0 - k, -11.5, 4.0);
+                    p.hl = V3::new(-20.0 - k, 11.5, 4.0);
+                    p.hr = V3::new(-18.0 + k, -11.5, 4.0);
+                    p.tail_up = 0.15;
+                    p.tail_curl = 0.04;
                 } else {
                     self.loaf(&mut p);
-                    p.head.z += 8.0;
                 }
             }
         }
@@ -502,6 +501,7 @@ impl Animator {
                 p.head.y = (time * 40.0).sin() * 0.5;
                 p.hip.y = -(time * 40.0).sin() * 0.5;
                 p.head_pitch = 0.22;
+                p.head_yaw = 0.18 * self.view_side();
                 let f = self.phase;
                 p.fl += Self::foot(f, 3.0, 4.0);
                 p.hr += Self::foot(f, 3.0, 4.0);
