@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Husky Windows Suite — Lightweight Native Desktop Companion & 16-Icon Pack</title>
-  <meta name="description" content="Modular zero-runtime Rust + Win32 + Direct3D 11 Windows 10/11 suite: 2.5D Baby Husky cursor, procedural sounds, and 16 flat-vector desktop icons with 1-click restore." />
+  <meta name="description" content="One portable 2.06 MB Windows 10/11 executable in Rust + Win32 + D3D11: 2.5D Baby Husky cursor, 6 procedural sounds, and 16 flat-vector desktop icons with 1-click restore." />
   <meta name="author" content="QuiNC (quinc-dev)" />
   <link rel="icon" type="image/png" href="assets/husky_icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -445,21 +445,21 @@
       <div>
         <h1>A Siberian Husky for your Windows desktop.</h1>
         <p class="lead">
-          Four small standalone native executables built in Rust, Win32, and Direct3D 11.
-          No installer bloat, no WebView2, no Electron — just click Apply and restore everything in one click.
+          One single portable executable (<strong>2.06 MB</strong>) built in Rust, Win32, and Direct3D 11.
+          No installer, no unzipping, no WebView2 — just double-click and restore everything in one click.
         </p>
         <div class="hero-actions">
-          <a class="btn btn-primary" href="https://github.com/quinc-dev/husky-cursor/releases/latest" target="_blank" rel="noopener">
-            Download v0.13.0 (.zip · 2.28 MB)
+          <a class="btn btn-primary" href="https://github.com/quinc-dev/husky-cursor/releases/download/v1.0.0/HuskySuite.exe">
+            Download HuskySuite.exe (v1.0.0)
           </a>
-          <a class="btn" href="https://github.com/quinc-dev/husky-cursor" target="_blank" rel="noopener">
-            View Source
+          <a class="btn" href="https://github.com/quinc-dev/husky-cursor/releases/download/v1.0.0/HuskySuite-v1.0.0.zip">
+            .zip mirror (1.76 MB)
           </a>
         </div>
         <div class="meta-line">
           <span><span class="dot-ok"></span>Windows 10 / 11 x64</span>
+          <span>Single .exe · 2.06 MB</span>
           <span>MIT License</span>
-          <span>Zero external runtimes</span>
         </div>
       </div>
 
@@ -500,32 +500,32 @@
       </div>
     </div>
 
-    <!-- Modular Architecture -->
+    <!-- What's inside -->
     <section id="modules">
-      <h2>Four independent modules</h2>
+      <h2>Everything inside one file</h2>
       <p class="sub">
-        Run only what you want. Icons and sound schemes write directly to <code>HKCU</code> with fail-closed backups, so they keep working after restart with zero background processes.
+        Download <code>HuskySuite.exe</code> once. Icons and sound schemes write directly to <code>HKCU</code> with fail-closed backups, so they persist after restart with zero background processes.
       </p>
       <div class="mod-list">
         <div class="mod-row">
-          <div class="mod-name">husky-hub.exe</div>
-          <div class="mod-desc">One compact control center for Outfit, Pointer Toy, Size, Behavior, Start with Windows (auto-repairs moved paths), and Check Update.</div>
-          <div class="mod-meta">392 KB · on-demand</div>
+          <div class="mod-name">Unified Hub</div>
+          <div class="mod-desc">One compact control window for Outfit, Pointer Toy, Size, Behavior, Start with Windows (auto-repairs moved paths), and Check Update.</div>
+          <div class="mod-meta">default launch</div>
         </div>
         <div class="mod-row">
-          <div class="mod-name">husky-cursor.exe</div>
-          <div class="mod-desc">2.5D D3D11 Baby Husky overlay with heterochromia eyes, blush ears, With Shirt / No Shirt, Yawn / PlayBow / Howl / Dizzy / Happy / Sleep, WAV SFX, and middle-click thrown toy physics.</div>
-          <div class="mod-meta">512 KB · live overlay</div>
+          <div class="mod-name">Baby Husky 2.5D</div>
+          <div class="mod-desc">D3D11 overlay with heterochromia eyes, blush ears, With Shirt / No Shirt, Yawn / PlayBow / Howl / Dizzy / Happy / Sleep, WAV SFX, and middle-click thrown toy physics.</div>
+          <div class="mod-meta">--cursor mode</div>
         </div>
         <div class="mod-row">
-          <div class="mod-name">husky-sounds.exe</div>
+          <div class="mod-name">Sound Scheme</div>
           <div class="mod-desc">Six procedural Windows events (notify, alert, error, USB connect/disconnect, startup) plus instant Test preview.</div>
-          <div class="mod-meta">267 KB · 0% idle</div>
+          <div class="mod-meta">0% idle</div>
         </div>
         <div class="mod-row">
-          <div class="mod-name">husky-icons.exe</div>
+          <div class="mod-name">16 Desktop Icons</div>
           <div class="mod-desc">16 embedded multi-size (16–256px) flat-vector ICOs. Applies 7 system CLSID targets with exact succeeded/failed reporting and exports all 16 files.</div>
-          <div class="mod-meta">1.82 MB · 0% idle</div>
+          <div class="mod-meta">0% idle</div>
         </div>
       </div>
     </section>
@@ -560,27 +560,27 @@
 
     <!-- Install -->
     <section id="install">
-      <h2>Install in 15 seconds</h2>
-      <p class="sub">Portable ZIP. No admin rights required, no registry junk outside <code>HKCU</code>.</p>
+      <h2>Ready in 10 seconds</h2>
+      <p class="sub">Single portable file. No admin rights required, no registry junk outside <code>HKCU</code>.</p>
       <div class="steps">
         <div class="step">
           <div class="step-num">01</div>
-          <h3>Extract to one folder</h3>
-          <p>Unzip <code>release-v0.13.0-husky-suite.zip</code> into a permanent location such as <code>C:\Tools\HuskySuite\</code> and keep all four <code>.exe</code> files together.</p>
+          <h3>Download HuskySuite.exe</h3>
+          <p>Save the single <code>2.06 MB</code> file anywhere you like — no installer or extraction needed.</p>
         </div>
         <div class="step">
           <div class="step-num">02</div>
-          <h3>Open husky-hub.exe</h3>
-          <p>Launch the Husky Cursor overlay, test and apply the sound scheme, or apply desktop icons. Toggle Start with Windows whenever you like.</p>
+          <h3>Double-click to open</h3>
+          <p>Click <strong>Launch</strong> for Baby Husky, <strong>Test / Apply</strong> for sounds, or <strong>Apply</strong> for icons. Toggle Start with Windows anytime.</p>
         </div>
         <div class="step">
           <div class="step-num">03</div>
           <h3>Restore anytime</h3>
-          <p>Every registry change backs up prior values first. Click <strong>Stop</strong> and <strong>Restore</strong> in the Hub, then delete the folder to uninstall cleanly.</p>
+          <p>Every change backs up prior values first. Click <strong>Stop</strong> and <strong>Restore</strong> in the Hub, then delete <code>HuskySuite.exe</code> to uninstall cleanly.</p>
         </div>
       </div>
       <div class="note">
-        <strong>SmartScreen note:</strong> Because these binaries are open-source and unsigned, Windows may display a warning on first launch. Click <strong>More info → Run anyway</strong>, or build from source with <code>.\build.ps1 -Test</code>.
+        <strong>SmartScreen note:</strong> Because the binary is open-source and unsigned, Windows may display a warning on first launch. Click <strong>More info → Run anyway</strong>, or build from source with <code>.\build.ps1 -Test</code>.
       </div>
     </section>
   </main>
