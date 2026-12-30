@@ -211,7 +211,7 @@ impl Follower {
             1.0
         };
         if pull_in > 0.0 {
-            let rate = if m.left { 22.0 } else { 11.0 };
+            let rate = if m.left { 28.0 } else { 18.0 };
             let f = (1.0 - (-rate * dt).exp()) * pull_in;
             self.pos.x += ex * f;
             self.pos.y += ey * f;

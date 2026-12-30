@@ -258,7 +258,8 @@ fn main() {
         raise_timer += dt;
 
         let (cx, cy) = win32::cursor_pos();
-        if slow_timer > 0.30 {
+        // Slow Shell queries spaced to 0.85s to avoid periodic micro-stutters during fast sweeps.
+        if slow_timer > 0.85 {
             slow_timer = 0.0;
             let new_dpi = win32::dpi_scale_at(cx, cy);
             if (new_dpi - dpi).abs() > 0.01 {
@@ -275,8 +276,8 @@ fn main() {
                 cursor_mgr.apply(cfg.cursor_style, enabled && !away);
             }
         }
-        // Only raise z-order every 1.0s (cuts compositor churn vs 4x/sec).
-        if raise_timer > 1.0 {
+        // Only raise z-order every 2.5s (minimizes DWM compositor churn during fast motion).
+        if raise_timer > 2.5 {
             raise_timer = 0.0;
             if enabled && !away && !typing {
                 overlay.raise();
