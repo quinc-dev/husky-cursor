@@ -113,8 +113,8 @@ impl Style {
             chub: 1.16,
             head: 1.08,                 // integrated into plump shoulders — NOT a giant pasted-on ball!
             ears: 0.90,
-            tail: 0.80,
-            fluff: 1.55,
+            tail: 0.56,
+            fluff: 1.45,
         }
     }
 
@@ -126,8 +126,8 @@ impl Style {
             chub: 1.08,
             head: 0.98,
             ears: 1.10,
-            tail: 1.18,
-            fluff: 1.80,
+            tail: 0.72,
+            fluff: 1.65,
             eye_size: 1.00,
             pupil_size: 0.52,
             outline_width: 0.34,
