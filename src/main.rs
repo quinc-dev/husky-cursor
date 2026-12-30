@@ -154,7 +154,6 @@ fn main() {
                 SettingsEvent::TestDizzy => follower.trigger_state(Act::Fall),
                 SettingsEvent::TestPurr => follower.trigger_state(Act::Purr),
                 SettingsEvent::TestSleep => follower.trigger_state(Act::Sleep),
-                SettingsEvent::TestStretch => follower.trigger_state(Act::Stretch),
                 SettingsEvent::OpenConfig => {
                     let path = AppConfig::config_path();
                     if let Some(parent) = path.parent() {
