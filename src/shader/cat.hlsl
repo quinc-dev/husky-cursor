@@ -179,33 +179,40 @@ float4 shade(float2 at) {
             if (part == 2 && f > .3 && uu < .25) m = 0;
             if (part == 7) m = 0;
         } else if (pat == 6) {
-            // Iconic Siberian Husky markings: white belly, chest, legs, muzzle, eye mask + forehead blaze!
-            if (part == 0) m = smoothstep(.02, .16, -dorsal + .05);
-            if (part == 1) m = smoothstep(-.05, .10, -dorsal + .18);
-            if (part == 3 || part == 5) m = smoothstep(.25, .62, T);
+            // Iconic Plush Siberian Husky (matching Sếp's photo):
+            // - Soft wolf-gray head/ears/shoulders
+            // - Snow-white puffy snout, cheeks, lower jaw, paws, belly, tail
+            // - Crisp vertical white nose blaze + 2 floating teardrop white eyebrow spots!
+            // - Optional soft black plush shirt band on torso (u.p3.w > 0.5)
+            if (part == 0) m = smoothstep(.05, .20, -dorsal + .02);
+            if (part == 1) m = smoothstep(.00, .14, -dorsal + .16);
+            if (part == 3 || part == 5) m = smoothstep(.10, .42, T);
             if (part == 4 || part == 6 || part == 7) m = 1.0;
-            if (part == 9) m = smoothstep(.62, .74, T);
-            if (part == 12) m = 1.0;
-            if (part == 2 && hh > 0 && f > -0.15) {
-                // Lower cheeks + snout white
-                float cheeks = smoothstep(.0, .05, .58 - length(float2(l * .82, uu + .46)));
-                // Classic Husky eye-goggles white patch (leaves dark widow's peak brow)
-                float eyeL = smoothstep(.0, .04, .30 - length(float2((abs(l) - .40) * 1.05, uu - .02)));
-                // Narrow crisp white forehead blaze
-                float blaze = smoothstep(.0, .035, .14 - abs(l) - max(0.0, uu - .12) * .22) * step(uu, .72) * step(-.2, uu);
-                m = max(cheeks, max(eyeL, blaze));
-                // Dark brow cap slightly above eyes
-                float browCap = smoothstep(.32, .38, uu) * smoothstep(.06, .16, abs(l)) * smoothstep(.78, .66, abs(l));
-                m *= (1.0 - browCap * .85);
+            if (part == 9) m = 1.0; // full fluffy snow-white tail!
+            if (part == 12) m = 1.0; // big puffy white snout!
+            if (part == 2 && hh > 0 && f > -0.18) {
+                // Wide snow-white lower face / cheeks wrapping beneath the eyes
+                float lowerCheeks = smoothstep(.0, .05, .04 - (uu + 0.16 - abs(l) * 0.08));
+                // Crisp narrow vertical white blaze between eyes up the forehead
+                float blaze = smoothstep(.0, .035, .105 - abs(l) + max(0.0, 0.18 - uu) * 0.25) * step(uu, .66) * step(-.28, uu);
+                // Two signature white slanted teardrop eyebrow patches above the eyes!
+                float2 bp = float2((abs(l) - 0.42) * 0.92 + (uu - 0.42) * 0.35, (uu - 0.42) * 1.15 - (abs(l) - 0.42) * 0.28);
+                float brows = smoothstep(.0, .035, 0.155 - length(bp / float2(1.45, 0.62)));
+                m = max(lowerCheeks, max(blaze, brows));
             }
         }
         col = lerp(col, u.fur2.rgb, clamp(m, 0.0, 1.0));
+        // Optional iconic soft black plush shirt band on torso (part == 0)
+        if (pat == 6 && u.p3.w > 0.5 && (part == 0 || (part == 1 && T < 0.28))) {
+            float shirtMask = (part == 0) ? (smoothstep(0.05, 0.14, T) * smoothstep(0.95, 0.85, T)) : 1.0;
+            col = lerp(col, u.acc.rgb, shirtMask);
+        }
         if (u.p3.z == 1 && part == 7) col = u.inner.rgb;
         if (u.p3.z == 3 && part == 12) col = u.fur2.rgb;
         if (part == 8 && u.p3.z != 4) {
             float d = w.info.w > 0 ? dEar : dEar2;
-            float low = u.p3.z == 3 ? 1.0 : smoothstep(.12, .5, T);
-            col = lerp(col, u.inner.rgb, cover(d + 2.9, aa * 2) * smoothstep(.15, .4, vF.z) * low);
+            float low = u.p3.z == 3 ? 1.0 : smoothstep(.08, .42, T);
+            col = lerp(col, u.inner.rgb, cover(d + 2.4, aa * 2) * smoothstep(.10, .35, vF.z) * low);
         }
     } else if (part == 10) {
         col = u.acc.rgb * lerp(.86, 1.0, clamp(nrm.y + .7, 0.0, 1.0));
@@ -233,13 +240,37 @@ float4 shade(float2 at) {
             float open = u.p1.w;
             if (mode == 0 && open < .25) mode = 2;
             if (mode == 0) {
-                float2 g = float2(e.x, e.y / lerp(.4, 1.0, open));
-                float r = length(g);
-                col = lerp(col, u.pupil.rgb, cover(r - 1.08, fw)); // crisp Husky eyeliner
-                col = lerp(col, eyeCol, cover(r - 0.94, fw));
-                col = lerp(col, u.pupil.rgb, cover(r - u.p3.y * 0.92, fw));
-                float gl = u.p3.y > .8 ? .24 : .18;
-                col = lerp(col, (float3)(1), cover(length(g - float2(-.24, .30)) - gl, fw));
+                if (u.p3.z == 5) {
+                    // Iconic grumpy half-lidded Plush Husky eyes (slanted angry/unimpressed V-lid + blue iris + crisp white sclera!)
+                    float2 eg = float2(e.x, e.y / lerp(.35, 1.0, open));
+                    // Rounded almond base
+                    float dEye = length(float2(eg.x * 0.85, eg.y * 1.15)) - 1.02;
+                    // Diagonal slanted upper eyelid dipping toward the nose bridge!
+                    float lid = eg.y - (0.08 + abs(e.x + 0.55) * 0.38 - 0.16);
+                    // Wait: e.x is already mirrored via abs(l); positive e.x is outer edge, negative e.x is inner bridge.
+                    float slant = eg.y - (0.14 + e.x * 0.44);
+                    float dShape = max(dEye, slant);
+                    float dRim = abs(dShape) - 0.10;
+                    // White sclera
+                    col = lerp(col, float3(0.98, 0.99, 1.00), cover(dShape, fw));
+                    // Blue iris tucked slightly toward the top/center
+                    float2 ic = eg - float2(-0.08, -0.02);
+                    float rIris = length(ic);
+                    col = lerp(col, eyeCol, cover(max(dShape, rIris - 0.62), fw));
+                    col = lerp(col, u.pupil.rgb, cover(max(dShape, rIris - 0.34), fw));
+                    // Crisp white glint
+                    col = lerp(col, float3(1.0, 1.0, 1.0), cover(max(dShape, length(ic - float2(-0.18, 0.16)) - 0.14), fw));
+                    // Bold clean eyeliner outline around the half-lidded eye
+                    col = lerp(col, u.pupil.rgb, cover(dRim, fw));
+                } else {
+                    float2 g = float2(e.x, e.y / lerp(.4, 1.0, open));
+                    float r = length(g);
+                    col = lerp(col, u.pupil.rgb, cover(r - 1.08, fw));
+                    col = lerp(col, eyeCol, cover(r - 0.94, fw));
+                    col = lerp(col, u.pupil.rgb, cover(r - u.p3.y * 0.92, fw));
+                    float gl = u.p3.y > .8 ? .24 : .18;
+                    col = lerp(col, (float3)(1), cover(length(g - float2(-.24, .30)) - gl, fw));
+                }
             } else if (mode == 3) {
                 // High-contrast spinning dizzy spiral eyes
                 float r = length(e);
@@ -279,13 +310,22 @@ float4 shade(float2 at) {
     }
 
     if ((u.p2.z > 0 || u.p3.z == 1 || u.p3.z == 4 || u.p3.z == 5) && isHead && vF.z > -.25) {
-        float reach = u.p3.z == 1 ? 1.34 : (u.p3.z == 4 ? 1.36 : (u.p3.z == 5 ? 1.18 : (u.p3.z == 3 ? 1.12 : .97)));
-        float2 c = u.headC.xy + (vF.xy * reach - vU.xy * (reach > 1.05 ? .24 : .26)) * u.headC.w;
+        float reach = u.p3.z == 1 ? 1.34 : (u.p3.z == 4 ? 1.36 : (u.p3.z == 5 ? 1.15 : (u.p3.z == 3 ? 1.12 : .97)));
+        float2 c = u.headC.xy + (vF.xy * reach - vU.xy * (u.p3.z == 5 ? .20 : (reach > 1.05 ? .24 : .26))) * u.headC.w;
         float2 g = (p - c) / u.headC.w;
-        float3 nc = (reach > 1.05) ? float3(.09, .09, .11) : float3(.93, .50, .55);
-        float w2 = (reach > 1.05 ? .16 : .085) * max(.55, abs(vF.z));
-        float h2 = reach > 1.05 ? .11 : .06;
+        float3 nc = (reach > 1.05) ? float3(.08, .08, .10) : float3(.93, .50, .55);
+        float w2 = (u.p3.z == 5 ? .23 : (reach > 1.05 ? .16 : .085)) * max(.55, abs(vF.z));
+        float h2 = u.p3.z == 5 ? .17 : (reach > 1.05 ? .11 : .06);
         col = lerp(col, nc, cover((length(g / float2(w2, h2)) - 1) * h2, aa / u.headC.w));
+        if (u.p3.z == 5) {
+            // Cute grumpy inverted-T plush mouth line directly under the big button nose!
+            float2 mq = float2(dot(g, vL.xy), dot(g, vU.xy));
+            float philtrum = sdSegment(mq, float2(0.0, -0.14), float2(0.0, -0.34)) - 0.022;
+            float frownL = sdSegment(mq, float2(0.0, -0.34), float2(-0.18, -0.44)) - 0.022;
+            float frownR = sdSegment(mq, float2(0.0, -0.34), float2(0.18, -0.44)) - 0.022;
+            float dMouth = min(philtrum, min(frownL, frownR));
+            col = lerp(col, float3(0.09, 0.10, 0.13), cover(dMouth, aa / u.headC.w));
+        }
     }
 
     float inside = cover(D, aa), ow = u.p1.y, rim = cover(D - ow, aa);

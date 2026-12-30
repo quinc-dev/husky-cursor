@@ -29,7 +29,7 @@ pub enum Pattern {
 #[serde(rename_all = "lowercase")]
 pub enum Accessory {
     None = 0,
-    Collar = 1,
+    Collar = 1, // For Husky: renders the iconic soft black plush shirt band
     Bow = 2,
     Santa = 3,
 }
@@ -90,47 +90,47 @@ impl Default for Style {
 }
 
 impl Style {
-    /// Chubby Baby Husky pup: bigger head, big sparkling eyes, plump paws, short fluffy tail.
+    /// Baby Plush Husky: extra chubby low body, huge round grumpy head, stubby round white paws.
     pub fn husky_baby() -> Self {
         Self {
             id: "husky_baby".into(),
             name: "Baby Husky".into(),
             animal: Animal::Husky,
             pattern: Pattern::Husky,
-            fur: "2B323C".into(),       // soft charcoal wolf-gray
-            fur2: "F6F8FB".into(),      // snow white mask, chest, paws
-            eye: "4CC3FF".into(),       // piercing ice blue
-            pupil: "0D131A".into(),
-            pupil_size: 0.72,
-            eye_size: 1.16,
-            outline: "181D24".into(),   // sleek thin dark ink (zero ugly white sticker border)
-            outline_width: 0.40,
-            inner: "E7B4B8".into(),
+            fur: "7E858E".into(),       // soft plush wolf-gray
+            fur2: "F4F5F7".into(),      // plush snow-white muzzle, cheeks, brows, paws, tail
+            eye: "2B90E6".into(),       // vivid Husky blue
+            pupil: "11151B".into(),
+            pupil_size: 0.56,
+            eye_size: 1.18,
+            outline: "23272E".into(),   // sleek thin dark charcoal seam
+            outline_width: 0.36,
+            inner: "DCDDDE".into(),     // soft pale gray inner ear
             nose: true,
-            heterochromia: true,        // 1 ice-blue + 1 warm amber
+            heterochromia: false,
             accessory: Accessory::Collar,
-            accessory_color: "C8322F".into(),
+            accessory_color: "1D2026".into(), // iconic black plush shirt band
             chub: 1.18,
             head: 1.24,
-            ears: 0.90,
-            tail: 0.78,
-            fluff: 1.85,
+            ears: 0.92,
+            tail: 0.85,
+            fluff: 1.65,
         }
     }
 
-    /// Sleek Adult Siberian Husky: athletic body, taller wolf ears, lush curled tail.
+    /// Adult Plush Husky: longer sausage body, balanced head, taller plush ears, sweeping tail.
     pub fn husky_adult() -> Self {
         Self {
             id: "husky_adult".into(),
             name: "Adult Husky".into(),
-            chub: 0.98,
-            head: 0.96,
-            ears: 1.16,
-            tail: 1.18,
-            fluff: 2.15,
-            eye_size: 0.90,
-            pupil_size: 0.58,
-            outline_width: 0.38,
+            chub: 1.08,
+            head: 1.04,
+            ears: 1.08,
+            tail: 1.15,
+            fluff: 1.85,
+            eye_size: 1.05,
+            pupil_size: 0.52,
+            outline_width: 0.34,
             ..Self::husky_baby()
         }
     }
@@ -139,24 +139,18 @@ impl Style {
         vec![
             Self::husky_baby(),
             Self {
-                id: "husky_baby_silver".into(),
-                name: "Baby Husky (Silver)".into(),
-                fur: "6D7784".into(),
-                outline: "232830".into(),
-                heterochromia: false,
-                eye: "4DC3FF".into(),
-                accessory_color: "2E6FD8".into(),
+                id: "husky_baby_dark".into(),
+                name: "Baby Husky (No Shirt)".into(),
+                accessory: Accessory::None,
+                fur: "69717B".into(),
                 ..Self::husky_baby()
             },
             Self::husky_adult(),
             Self {
-                id: "husky_adult_silver".into(),
-                name: "Adult Husky (Silver)".into(),
-                fur: "6A7482".into(),
-                outline: "212730".into(),
-                heterochromia: false,
-                eye: "4DC3FF".into(),
-                accessory_color: "2E6FD8".into(),
+                id: "husky_adult_dark".into(),
+                name: "Adult Husky (No Shirt)".into(),
+                accessory: Accessory::None,
+                fur: "646C76".into(),
                 ..Self::husky_adult()
             },
         ]
@@ -182,11 +176,8 @@ pub fn hex_to_v4(hex: &str) -> V4 {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
-    /// Active Husky preset (`husky_baby`, `husky_baby_silver`, `husky_adult`, `husky_adult_silver`).
     pub preset: String,
-    /// Visual scale percentage (default 58% — compact desktop companion).
     pub size: f64,
-    /// Pointer replacement style while overlay is active (`bone`, `yarn`, `tennis`, `laser`, `default`).
     pub cursor_style: CursorStyle,
     pub allow_sleep: bool,
     pub sleep_after_sec: f64,
@@ -200,7 +191,7 @@ impl Default for AppConfig {
     fn default() -> Self {
         Self {
             preset: "husky_baby".into(),
-            size: 58.0,
+            size: 62.0,
             cursor_style: CursorStyle::Bone,
             allow_sleep: true,
             sleep_after_sec: 35.0,

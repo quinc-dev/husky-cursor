@@ -218,15 +218,16 @@ impl<'a> Rig<'a> {
     }
 
     fn leg(&mut self, root: V3, paw: V3, front: bool) {
-        let knee = V3::mix(root, paw, 0.52) + V3::new(if front { -2.0 } else { 4.0 }, 0.0, 0.0);
-        let foot = paw + V3::new(3.2, 0.0, 0.0);
+        // Chunky plush stubby legs & big soft round white paws!
+        let knee = V3::mix(root, paw, 0.50) + V3::new(if front { 1.0 } else { 2.0 }, 0.0, 0.0);
+        let foot = paw + V3::new(6.2, 0.0, -0.5);
         self.add(
             root,
-            if front { 8.0 } else { 9.4 },
+            if front { 10.2 } else { 11.2 },
             knee,
-            6.7,
+            9.2,
             if front { Part::Foreleg } else { Part::Hindleg },
-            6.0,
+            6.5,
             None,
             0.0,
             0.5,
@@ -234,17 +235,17 @@ impl<'a> Rig<'a> {
         );
         self.add(
             knee,
-            6.7,
+            9.2,
             paw,
-            6.0,
+            8.8,
             if front { Part::Forelow } else { Part::Hindlow },
-            4.0,
+            5.0,
             None,
             0.5,
             1.0,
             0.0,
         );
-        self.add(paw, 6.2, foot, 6.0, Part::Paw, 2.0, None, 0.0, 1.0, 0.0);
+        self.add(paw, 9.2, foot, 8.6, Part::Paw, 3.0, None, 0.0, 1.0, 0.0);
     }
 
     fn run(
@@ -288,8 +289,8 @@ impl<'a> Rig<'a> {
                 self.add(self.h(8.0, 0.0, -6.0), 10.0 * hs, self.h(19.0, 0.0, -7.0), 7.0 * hs, Part::Muzzle, 5.0, Some(self.u), 0.0, 1.0, 0.0);
             }
             Animal::Husky => {
-                // Broad wolf-like Husky muzzle wedge
-                self.add(self.h(7.5, 0.0, -5.5), 11.0 * hs, self.h(20.5, 0.0, -6.8), 5.8 * hs, Part::Muzzle, 5.5, Some(self.u), 0.0, 1.0, 0.0);
+                // Big round puffy plush Husky snout!
+                self.add(self.h(6.0, 0.0, -5.0), 13.5 * hs, self.h(18.5, 0.0, -6.5), 11.2 * hs, Part::Muzzle, 7.0, Some(self.u), 0.0, 1.0, 0.0);
             }
             Animal::Bear => {
                 self.add(self.h(8.0, 0.0, -6.0), 9.0 * hs, self.h(15.0, 0.0, -6.0), 7.0 * hs, Part::Muzzle, 3.0, Some(self.u), 0.0, 1.0, 0.0);
@@ -314,12 +315,12 @@ impl<'a> Rig<'a> {
                 self.add(self.h(-2.0, side * 13.0, 12.0), 6.0, mid, 7.5 * e, Part::Ear, 3.0, Some(self.f), 0.0, 0.5, side);
                 self.add(mid, 7.5 * e, self.h(-2.0 - 12.0 * back, side * 21.0, 6.0 - 15.0 * e), 6.0 * e, Part::Ear, 2.0, Some(self.f), 0.5, 1.0, side);
             } else if s.animal == Animal::Husky {
-                // Iconic upright triangular wolf/Husky ears
-                let tall = (26.0 - 7.0 * back) * e * (1.0 - p.tuck * 0.50);
-                let mid = self.h(-2.0 - 4.0 * back, side * (10.5 + 2.0 * back), 10.0 + tall * 0.52);
-                let tip = self.h(-3.5 - 10.0 * back, side * (11.5 + 5.0 * back), 10.0 + tall);
-                self.add(self.h(-2.0, side * 8.5, 8.0), 11.2, mid, 7.0, Part::Ear, 6.0, Some(self.f), 0.0, 0.5, side);
-                self.add(mid, 7.0, tip, 1.8 + p.tuck * 2.5, Part::Ear, 4.5, Some(self.f), 0.5, 1.0, side);
+                // Soft rounded plush Husky ears (wider base, gently rounded tips, placed slightly outward)
+                let tall = (19.0 - 5.0 * back) * e * (1.0 - p.tuck * 0.40);
+                let mid = self.h(-2.0 - 3.0 * back, side * (12.8 + 2.0 * back), 10.5 + tall * 0.55);
+                let tip = self.h(-2.8 - 8.0 * back, side * (15.5 + 4.0 * back), 10.5 + tall);
+                self.add(self.h(-1.5, side * 10.5, 8.5), 10.8, mid, 8.6, Part::Ear, 5.5, Some(self.f), 0.0, 0.5, side);
+                self.add(mid, 8.6, tip, 4.8 + p.tuck * 1.5, Part::Ear, 4.0, Some(self.f), 0.5, 1.0, side);
             } else {
                 let tall = (24.0 - 6.0 * back) * e * (1.0 - p.tuck * 0.55);
                 let mid = self.h(-2.5 - 4.0 * back, side * (11.0 + 2.0 * back), 9.0 + tall * 0.5);
@@ -329,47 +330,51 @@ impl<'a> Rig<'a> {
             }
         }
 
-        // Legs
-        self.leg(p.chest + V3::new(0.0, 6.0, -3.0), p.fl, true);
-        self.leg(p.chest + V3::new(0.0, -6.0, -3.0), p.fr, true);
-        self.leg(p.hip + V3::new(-1.0, 7.0, -3.0), p.hl, false);
-        self.leg(p.hip + V3::new(-1.0, -7.0, -3.0), p.hr, false);
+        // Legs (wide chubby stance)
+        self.leg(p.chest + V3::new(0.0, 10.0, -4.0), p.fl, true);
+        self.leg(p.chest + V3::new(0.0, -10.0, -4.0), p.fr, true);
+        self.leg(p.hip + V3::new(-1.0, 10.0, -4.0), p.hl, false);
+        self.leg(p.hip + V3::new(-1.0, -10.0, -4.0), p.hr, false);
 
-        // Tail
+        // Tail (swept plush tapered tail extending out back)
         if s.animal == Animal::Bunny || s.animal == Animal::Bear {
             let n = p.hip + V3::new(-hr * 0.95, 0.0, 4.0);
             let part = if s.animal == Animal::Bunny { Part::White } else { Part::Tail };
             self.add(n, 7.0 * s.tail, n + V3::new(-1.0, 0.0, 1.0), 7.0 * s.tail, part, 1.0, None, 0.0, 1.0, 0.0);
         } else {
             let mut tp = p.hip + p.tail_base;
-            let mut el = p.tail_up + if s.animal == Animal::Husky { 0.32 } else { 0.0 };
+            let mut el = p.tail_up;
             let mut sd = p.tail_side;
-            let extra_curl = if s.animal == Animal::Husky { 0.22 } else { 0.0 };
-            let n = 18usize;
-            let seg = 60.0 * s.tail * (1.0 - p.tuck * 0.55) / (n as f32);
+            let n = 14usize;
+            let seg = 48.0 * s.tail * (1.0 - p.tuck * 0.45) / (n as f32);
             let rad_at = |t: f32| {
-                5.4 - 2.2 * t
-                    + (s.fluff - 1.0) * 4.4 * (PI * (0.12 + t * 0.86).min(1.0)).sin()
-                    + if t == 0.0 { 0.8 } else { 0.0 }
+                if s.animal == Animal::Husky {
+                    // Plump soft plush tail tapering gently to a rounded tip
+                    (7.8 - 4.4 * t) * (0.9 + 0.15 * (PI * t).sin())
+                } else {
+                    5.4 - 2.2 * t
+                        + (s.fluff - 1.0) * 4.4 * (PI * (0.12 + t * 0.86).min(1.0)).sin()
+                        + if t == 0.0 { 0.8 } else { 0.0 }
+                }
             };
             for i in 0..n {
                 let mut q = tp + V3::new(-el.cos() * sd.cos(), el.cos() * sd.sin(), el.sin()) * seg;
                 if !self.rolling {
-                    q.z = q.z.max(4.5);
+                    q.z = q.z.max(5.5);
                 }
                 let t0 = i as f32 / n as f32;
                 let t1 = (i + 1) as f32 / n as f32;
                 self.add(tp, rad_at(t0), q, rad_at(t1), Part::Tail, if i == 0 { 7.0 } else { 1.5 }, Some(V3::new(-1.0, 0.0, 0.0)), t0, t1, 0.0);
                 tp = q;
                 let w = i as f32 / (n - 1) as f32;
-                let share = 7.0 / n as f32 * (0.55 + 0.9 * w);
-                el += (p.tail_curl + extra_curl) * 1.16 * share;
-                sd += (p.tail_side_curl + p.tail_wave * (time * 3.2 - w * 3.4).sin()) * share;
+                let share = 5.5 / n as f32 * (0.55 + 0.9 * w);
+                el += p.tail_curl * share;
+                sd += (p.tail_side_curl + p.tail_wave * (time * 3.0 - w * 3.2).sin()) * share;
             }
         }
 
-        // Accessories (bandana/collar, bow, santa)
-        if matches!(s.accessory, Accessory::Collar | Accessory::Bow) {
+        // Accessories (For Husky, Accessory::Collar is drawn as the iconic soft black plush shirt inside cat.hlsl!)
+        if s.animal != Animal::Husky && matches!(s.accessory, Accessory::Collar | Accessory::Bow) {
             let n = V3::mix(p.chest, p.head, 0.42);
             let f = (p.head - p.chest).unit();
             let fw = (V3::new(f.z, 0.0, -f.x) + V3::new(0.001, 0.0, 0.0)).unit();
@@ -427,7 +432,7 @@ impl<'a> Rig<'a> {
             // Thin, crisp ink outline (~1.4px at default 0.42 instead of glaring 3.4px white sticker!)
             p1: V4::new(s.pattern as u8 as f32, 3.2 * s.outline_width, eyes as u8 as f32, p.eye_open),
             p2: V4::new(p.mouth, spinner, if s.nose { 1.0 } else { 0.0 }, s.eye_size),
-            p3: V4::new(0.20 * shadow, s.pupil_size, s.animal as u8 as f32, 0.0),
+            p3: V4::new(0.20 * shadow, s.pupil_size, s.animal as u8 as f32, if s.accessory == Accessory::Collar { 1.0 } else { 0.0 }),
             fx: V4::new(fx_kind as f32, fx_time, if s.heterochromia { 1.0 } else { 0.0 }, 0.0),
         }
     }
