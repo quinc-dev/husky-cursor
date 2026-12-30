@@ -1,0 +1,756 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Husky Windows Suite — Lightweight Native Desktop Companion & 16-Icon Pack</title>
+  <meta name="description" content="Modular zero-runtime Rust + Win32 + Direct3D 11 Windows 10/11 suite: 2.5D Baby Husky cursor, procedural sounds, and 16 flat-vector desktop icons with 1-click restore." />
+  <meta name="author" content="QuiNC (quinc-dev)" />
+  <link rel="icon" type="image/png" href="assets/husky_icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0e1218;
+      --surface: #151a23;
+      --surface-2: #1b222d;
+      --ink: #f4f6f9;
+      --muted: #9aa7b8;
+      --line: rgba(244, 246, 249, 0.11);
+      --ice: #4dc3ff;
+      --amber: #e5b437;
+      --ok: #4ad680;
+      --radius: 10px;
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: clip;
+    }
+
+    a { color: inherit; }
+    .wrap {
+      width: min(1080px, calc(100% - 40px));
+      margin: 0 auto;
+    }
+
+    /* Topbar */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(14, 18, 24, 0.84);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--line);
+    }
+    .nav {
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 15px;
+      letter-spacing: -0.01em;
+    }
+    .brand img { width: 28px; height: 28px; border-radius: 6px; }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .nav-links a { text-decoration: none; transition: color 0.16s ease; }
+    .nav-links a:hover { color: var(--ink); }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink);
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.16s ease, border-color 0.16s ease;
+    }
+    .btn:hover { background: var(--surface-2); border-color: rgba(244, 246, 249, 0.24); }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary {
+      background: var(--ink);
+      color: var(--bg);
+      border-color: var(--ink);
+    }
+    .btn-primary:hover { background: #ffffff; border-color: #ffffff; }
+    .btn-sm { padding: 7px 12px; font-size: 13px; border-radius: 7px; }
+    .btn-chip.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+    /* Hero */
+    .hero {
+      padding: 64px 0 48px;
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 44px;
+      align-items: center;
+    }
+    .hero h1 {
+      margin: 0 0 16px;
+      font-size: clamp(32px, 4.6vw, 50px);
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      font-weight: 700;
+    }
+    .hero p.lead {
+      margin: 0 0 26px;
+      color: var(--muted);
+      font-size: 16px;
+      max-width: 48ch;
+    }
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .meta-line {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    .dot-ok {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--ok);
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+
+    /* Interactive Mini Desktop Stage */
+    .stage-shell {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      overflow: hidden;
+      background: #10151e;
+    }
+    .stage {
+      position: relative;
+      height: 310px;
+      overflow: hidden;
+      user-select: none;
+      background:
+        radial-gradient(420px 260px at 72% 38%, rgba(77, 195, 255, 0.20), transparent 70%),
+        radial-gradient(360px 220px at 18% 78%, rgba(229, 180, 55, 0.12), transparent 70%),
+        #10151e;
+      transition: background 0.24s ease;
+    }
+    .stage.light {
+      background:
+        radial-gradient(420px 260px at 72% 38%, rgba(77, 195, 255, 0.22), transparent 70%),
+        #e8edf3;
+    }
+    .stage-icons {
+      position: absolute;
+      left: 18px;
+      top: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .d-icon {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      width: 66px;
+      font-size: 11px;
+      color: #f4f6f9;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+    }
+    .stage.light .d-icon {
+      color: #161b24;
+      text-shadow: none;
+    }
+    .d-icon img { width: 42px; height: 42px; object-fit: contain; }
+
+    .pet-actor {
+      position: absolute;
+      left: 58%;
+      top: 52%;
+      width: 84px;
+      height: 84px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      transition: transform 0.16s ease;
+      will-change: left, top, transform;
+    }
+    .pet-actor img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.35));
+    }
+    .pet-fx {
+      position: absolute;
+      right: -12px;
+      top: -18px;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(18, 22, 30, 0.9);
+      color: var(--ice);
+      border: 1px solid rgba(77, 195, 255, 0.4);
+      opacity: 0;
+      transform: translateY(6px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      white-space: nowrap;
+    }
+    .pet-fx.show { opacity: 1; transform: translateY(0); }
+    .stage-cursor-badge {
+      position: absolute;
+      right: 12px;
+      top: 12px;
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(14, 18, 24, 0.72);
+      color: #dbe4ef;
+      border: 1px solid var(--line);
+    }
+    .stage-taskbar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 32px;
+      background: rgba(18, 22, 30, 0.85);
+      border-top: 1px solid rgba(255, 255, 255, 0.09);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: #cbd5e1;
+    }
+    .stage-taskbar img { width: 16px; height: 16px; }
+    .stage-controls {
+      padding: 12px 14px;
+      border-top: 1px solid var(--line);
+      background: var(--surface);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .ctrl-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+    /* Sections */
+    section {
+      padding: 56px 0;
+      border-top: 1px solid var(--line);
+    }
+    h2 {
+      margin: 0 0 8px;
+      font-size: 24px;
+      letter-spacing: -0.02em;
+      font-weight: 700;
+    }
+    .sub {
+      margin: 0 0 28px;
+      color: var(--muted);
+      font-size: 15px;
+      max-width: 60ch;
+    }
+
+    /* Hairline Module Rows (no SaaS card boxes!) */
+    .mod-list { border-top: 1px solid var(--line); }
+    .mod-row {
+      display: grid;
+      grid-template-columns: 185px 1fr auto;
+      gap: 18px;
+      align-items: baseline;
+      padding: 18px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .mod-name {
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink);
+    }
+    .mod-desc { font-size: 14px; color: var(--muted); }
+    .mod-meta {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--ice);
+      white-space: nowrap;
+    }
+
+    /* 16-Icon Gallery */
+    .gallery-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .gallery-head .sub { margin-bottom: 0; }
+    .icon-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+      gap: 10px;
+      padding: 18px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: #12161f;
+      transition: background 0.22s ease;
+    }
+    .icon-grid.light {
+      background: #eef1f5;
+      color: #161b24;
+    }
+    .icon-cell {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 6px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--muted);
+      transition: transform 0.14s ease, background 0.14s ease;
+    }
+    .icon-grid.light .icon-cell { color: #364152; }
+    .icon-cell:hover { transform: translateY(-2px); background: rgba(77, 195, 255, 0.08); }
+    .icon-cell img { width: 56px; height: 56px; object-fit: contain; }
+
+    /* Showcase pair */
+    .showcase-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+    .shot {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--surface);
+    }
+    .shot img { display: block; width: 100%; height: auto; }
+    .shot figcaption {
+      padding: 12px 14px;
+      font-size: 13px;
+      color: var(--muted);
+      border-top: 1px solid var(--line);
+    }
+
+    /* Install steps */
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 28px;
+    }
+    .step-num {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--ice);
+      margin-bottom: 6px;
+    }
+    .step h3 { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
+    .step p { margin: 0; font-size: 14px; color: var(--muted); }
+    .note {
+      margin-top: 22px;
+      padding: 12px 16px;
+      border-left: 2px solid var(--amber);
+      background: rgba(229, 180, 55, 0.06);
+      font-size: 13px;
+      color: #d6dde8;
+      border-radius: 0 8px 8px 0;
+    }
+
+    footer {
+      padding: 36px 0 48px;
+      border-top: 1px solid var(--line);
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    footer a { text-decoration: none; }
+    footer a:hover { color: var(--ink); }
+
+    @media (max-width: 860px) {
+      .hero { grid-template-columns: 1fr; padding-top: 40px; }
+      .showcase-pair { grid-template-columns: 1fr; }
+      .steps { grid-template-columns: 1fr; gap: 18px; }
+      .mod-row { grid-template-columns: 1fr; gap: 4px; }
+      .nav-links a.hide-sm { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="#">
+        <img src="assets/husky_icon.png" alt="Husky Windows Suite" />
+        <span>Husky Windows Suite</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#modules" class="hide-sm">Modules</a>
+        <a href="#icons" class="hide-sm">16 Icons</a>
+        <a href="#install" class="hide-sm">Install</a>
+        <a href="https://github.com/quinc-dev/husky-cursor" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Hero + Interactive Demo Stage -->
+    <div class="hero">
+      <div>
+        <h1>A Siberian Husky for your Windows desktop.</h1>
+        <p class="lead">
+          Four small standalone native executables built in Rust, Win32, and Direct3D 11.
+          No installer bloat, no WebView2, no Electron — just click Apply and restore everything in one click.
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="https://github.com/quinc-dev/husky-cursor/releases/latest" target="_blank" rel="noopener">
+            Download v0.13.0 (.zip · 2.28 MB)
+          </a>
+          <a class="btn" href="https://github.com/quinc-dev/husky-cursor" target="_blank" rel="noopener">
+            View Source
+          </a>
+        </div>
+        <div class="meta-line">
+          <span><span class="dot-ok"></span>Windows 10 / 11 x64</span>
+          <span>MIT License</span>
+          <span>Zero external runtimes</span>
+        </div>
+      </div>
+
+      <!-- Interactive Live Mini-Desktop Preview -->
+      <div class="stage-shell" aria-label="Interactive Windows Desktop Preview">
+        <div class="stage" id="demoStage">
+          <div class="stage-cursor-badge" id="cursorBadge">Pointer: Bone</div>
+          <div class="stage-icons">
+            <div class="d-icon"><img src="assets/icons/this_pc.png" alt="This PC" /><span>This PC</span></div>
+            <div class="d-icon"><img src="assets/icons/recycle_full.png" alt="Recycle Bin" id="recycleImg" /><span>Recycle</span></div>
+            <div class="d-icon"><img src="assets/icons/husky_folder.png" alt="Folder" /><span>Files</span></div>
+          </div>
+          <div class="pet-actor" id="petActor">
+            <div class="pet-fx" id="petFx">Awooo!</div>
+            <img src="assets/husky_icon.png" alt="Baby Husky preview" id="petImg" />
+          </div>
+          <div class="stage-taskbar">
+            <span>Move mouse inside preview</span>
+            <span style="display:flex;align-items:center;gap:8px;">
+              <img src="assets/husky_icon.png" alt="" />
+              <span id="clockLabel">21:25</span>
+            </span>
+          </div>
+        </div>
+        <div class="stage-controls">
+          <div class="ctrl-group" id="ptrControls">
+            <button class="btn btn-sm btn-chip active" data-ptr="Bone">Bone</button>
+            <button class="btn btn-sm btn-chip" data-ptr="Yarn">Yarn</button>
+            <button class="btn btn-sm btn-chip" data-ptr="Tennis">Tennis</button>
+            <button class="btn btn-sm btn-chip" data-ptr="Laser">Laser</button>
+          </div>
+          <div class="ctrl-group">
+            <button class="btn btn-sm" id="btnReact">Howl</button>
+            <button class="btn btn-sm" id="btnChime">Test Chime</button>
+            <button class="btn btn-sm" id="btnStageTheme">Light</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modular Architecture -->
+    <section id="modules">
+      <h2>Four independent modules</h2>
+      <p class="sub">
+        Run only what you want. Icons and sound schemes write directly to <code>HKCU</code> with fail-closed backups, so they keep working after restart with zero background processes.
+      </p>
+      <div class="mod-list">
+        <div class="mod-row">
+          <div class="mod-name">husky-hub.exe</div>
+          <div class="mod-desc">One compact control center for Outfit, Pointer Toy, Size, Behavior, Start with Windows (auto-repairs moved paths), and Check Update.</div>
+          <div class="mod-meta">392 KB · on-demand</div>
+        </div>
+        <div class="mod-row">
+          <div class="mod-name">husky-cursor.exe</div>
+          <div class="mod-desc">2.5D D3D11 Baby Husky overlay with heterochromia eyes, blush ears, With Shirt / No Shirt, Yawn / PlayBow / Howl / Dizzy / Happy / Sleep, WAV SFX, and middle-click thrown toy physics.</div>
+          <div class="mod-meta">512 KB · live overlay</div>
+        </div>
+        <div class="mod-row">
+          <div class="mod-name">husky-sounds.exe</div>
+          <div class="mod-desc">Six procedural Windows events (notify, alert, error, USB connect/disconnect, startup) plus instant Test preview.</div>
+          <div class="mod-meta">267 KB · 0% idle</div>
+        </div>
+        <div class="mod-row">
+          <div class="mod-name">husky-icons.exe</div>
+          <div class="mod-desc">16 embedded multi-size (16–256px) flat-vector ICOs. Applies 7 system CLSID targets with exact succeeded/failed reporting and exports all 16 files.</div>
+          <div class="mod-meta">1.82 MB · 0% idle</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Actual App Previews -->
+    <section id="previews">
+      <h2>Inside the real Windows binaries</h2>
+      <p class="sub">Captured directly from headless renders of the compiled Rust executables.</p>
+      <div class="showcase-pair">
+        <figure class="shot">
+          <img src="assets/hub_preview.png" alt="husky-hub.exe unified control center" loading="lazy" />
+          <figcaption><strong>husky-hub.exe</strong> — single control window replacing duplicate settings dialogs.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="assets/husky_sheet.png" alt="Baby Husky 2.5D 6-state render sheet" loading="lazy" />
+          <figcaption><strong>husky-cursor.exe</strong> — With Shirt, No Shirt, Yawn, PlayBow, Howl, and Dizzy states.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- Complete 16-Icon Pack -->
+    <section id="icons">
+      <div class="gallery-head">
+        <div>
+          <h2>Complete 16-icon pack</h2>
+          <p class="sub">Unified 2D flat-vector art exported at 16, 32, 48, 64, 128, and 256px transparent ICO.</p>
+        </div>
+        <button class="btn btn-sm" id="btnGridTheme">Switch to Light Ground</button>
+      </div>
+      <div class="icon-grid" id="iconGrid"></div>
+    </section>
+
+    <!-- Install -->
+    <section id="install">
+      <h2>Install in 15 seconds</h2>
+      <p class="sub">Portable ZIP. No admin rights required, no registry junk outside <code>HKCU</code>.</p>
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">01</div>
+          <h3>Extract to one folder</h3>
+          <p>Unzip <code>release-v0.13.0-husky-suite.zip</code> into a permanent location such as <code>C:\Tools\HuskySuite\</code> and keep all four <code>.exe</code> files together.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">02</div>
+          <h3>Open husky-hub.exe</h3>
+          <p>Launch the Husky Cursor overlay, test and apply the sound scheme, or apply desktop icons. Toggle Start with Windows whenever you like.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">03</div>
+          <h3>Restore anytime</h3>
+          <p>Every registry change backs up prior values first. Click <strong>Stop</strong> and <strong>Restore</strong> in the Hub, then delete the folder to uninstall cleanly.</p>
+        </div>
+      </div>
+      <div class="note">
+        <strong>SmartScreen note:</strong> Because these binaries are open-source and unsigned, Windows may display a warning on first launch. Click <strong>More info → Run anyway</strong>, or build from source with <code>.\build.ps1 -Test</code>.
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <span>Husky Windows Suite · MIT License · Rust + Win32 + Direct3D 11</span>
+    <span style="display:flex;gap:16px;">
+      <a href="https://github.com/quinc-dev/husky-cursor" target="_blank" rel="noopener">Repository</a>
+      <a href="https://github.com/quinc-dev/husky-cursor/releases/latest" target="_blank" rel="noopener">Releases</a>
+      <a href="https://github.com/quinc-dev/husky-cursor/blob/main/LICENSE" target="_blank" rel="noopener">License</a>
+    </span>
+  </footer>
+
+  <script>
+    const ICONS = [
+      ['this_pc', 'This PC'],
+      ['recycle_empty', 'Recycle Empty'],
+      ['recycle_full', 'Recycle Full'],
+      ['user_profile', 'User Profile'],
+      ['network', 'Network'],
+      ['settings', 'Settings'],
+      ['local_disk', 'Local Disk'],
+      ['drive', 'USB Drive'],
+      ['husky_folder', 'Folder'],
+      ['downloads', 'Downloads'],
+      ['pictures', 'Pictures'],
+      ['music', 'Music'],
+      ['documents', 'Documents'],
+      ['videos', 'Videos'],
+      ['desktop', 'Desktop'],
+      ['zip_archive', 'ZIP Archive'],
+    ];
+
+    const grid = document.getElementById('iconGrid');
+    for (const [file, label] of ICONS) {
+      const cell = document.createElement('div');
+      cell.className = 'icon-cell';
+      const img = document.createElement('img');
+      img.src = `assets/icons/${file}.png`;
+      img.alt = label;
+      img.loading = 'lazy';
+      const span = document.createElement('span');
+      span.textContent = label;
+      cell.append(img, span);
+      grid.append(cell);
+    }
+
+    // Light/dark ground check for transparent cutout verification
+    const btnGridTheme = document.getElementById('btnGridTheme');
+    btnGridTheme.addEventListener('click', () => {
+      const light = grid.classList.toggle('light');
+      btnGridTheme.textContent = light ? 'Switch to Dark Ground' : 'Switch to Light Ground';
+    });
+
+    // Interactive Desktop Stage
+    const stage = document.getElementById('demoStage');
+    const pet = document.getElementById('petActor');
+    const petFx = document.getElementById('petFx');
+    const badge = document.getElementById('cursorBadge');
+    const recycleImg = document.getElementById('recycleImg');
+
+    let targetX = 0.62, targetY = 0.54, curX = 0.62, curY = 0.54;
+    let rafId = null;
+
+    function animatePet() {
+      curX += (targetX - curX) * 0.14;
+      curY += (targetY - curY) * 0.14;
+      const dx = (targetX - curX) * 100;
+      const tilt = Math.max(-14, Math.min(14, dx * 0.9));
+      pet.style.left = `${(curX * 100).toFixed(2)}%`;
+      pet.style.top = `${(curY * 100).toFixed(2)}%`;
+      pet.style.transform = `translate(-50%, -50%) rotate(${tilt.toFixed(1)}deg)`;
+      if (Math.abs(targetX - curX) > 0.002 || Math.abs(targetY - curY) > 0.002) {
+        rafId = requestAnimationFrame(animatePet);
+      } else {
+        rafId = null;
+      }
+    }
+
+    stage.addEventListener('pointermove', (e) => {
+      const r = stage.getBoundingClientRect();
+      targetX = Math.max(0.24, Math.min(0.88, (e.clientX - r.left) / r.width));
+      targetY = Math.max(0.22, Math.min(0.76, (e.clientY - r.top) / r.height));
+      if (!rafId) rafId = requestAnimationFrame(animatePet);
+    });
+
+    stage.addEventListener('click', () => {
+      showFx('Tap!', '#4dc3ff');
+      playTone(380, 180, 0.06, 0.07);
+    });
+
+    const ptrBtns = document.querySelectorAll('#ptrControls button');
+    ptrBtns.forEach((b) => {
+      b.addEventListener('click', () => {
+        ptrBtns.forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        const name = b.dataset.ptr;
+        badge.textContent = `Pointer: ${name}`;
+        showFx(name === 'Laser' ? 'Chase!' : `${name}!`, name === 'Laser' ? '#ff6b6b' : '#4dc3ff');
+      });
+    });
+
+    const reactions = [
+      ['Howl', 'Awooo!', '#4dc3ff', 330, 520],
+      ['Yawn', 'Yawn...', '#9aa7b8', 290, 220],
+      ['Bow', 'Play!', '#e5b437', 440, 620],
+      ['Happy', 'Happy!', '#ff8fa3', 523, 659],
+      ['Sleep', 'Zzz', '#7cc4ff', 260, 200],
+    ];
+    let rxIdx = 0;
+    const btnReact = document.getElementById('btnReact');
+    btnReact.addEventListener('click', () => {
+      const [label, fxText, color, f0, f1] = reactions[rxIdx];
+      showFx(fxText, color);
+      playTone(f0, f1, 0.16, 0.06);
+      recycleImg.src = rxIdx % 2 === 0 ? 'assets/icons/recycle_empty.png' : 'assets/icons/recycle_full.png';
+      rxIdx = (rxIdx + 1) % reactions.length;
+      btnReact.textContent = reactions[rxIdx][0];
+    });
+
+    const btnStageTheme = document.getElementById('btnStageTheme');
+    btnStageTheme.addEventListener('click', () => {
+      const light = stage.classList.toggle('light');
+      btnStageTheme.textContent = light ? 'Dark' : 'Light';
+    });
+
+    let fxTimer = null;
+    function showFx(text, color) {
+      petFx.textContent = text;
+      petFx.style.color = color;
+      petFx.style.borderColor = color;
+      petFx.classList.add('show');
+      clearTimeout(fxTimer);
+      fxTimer = setTimeout(() => petFx.classList.remove('show'), 1100);
+    }
+
+    // Minimal Web Audio API chime matching husky_notify.wav
+    let audioCtx = null;
+    let lastSfx = 0;
+    function playTone(f0, f1, dur, vol) {
+      const nowMs = performance.now();
+      if (nowMs - lastSfx < 60) return;
+      lastSfx = nowMs;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      const t = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f0, t);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(80, f1), t + dur);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(vol, t + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
+    }
+
+    document.getElementById('btnChime').addEventListener('click', () => {
+      playTone(523.25, 587.33, 0.11, 0.09);
+      setTimeout(() => playTone(659.25, 783.99, 0.16, 0.09), 95);
+      showFx('Notify chime', '#4ad680');
+    });
+
+    const clockLabel = document.getElementById('clockLabel');
+    const now = new Date();
+    clockLabel.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  </script>
+</body>
+</html>
